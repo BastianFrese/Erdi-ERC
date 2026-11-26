@@ -356,6 +356,111 @@ namespace Erdi_ERC.Controllers
             return RedirectToAction("EditLeague", "AdminLeagueManagement", new { id = leagueId });
         }
 
+        // ---- Fahrer-Transfer: Zeile aus einer aktiven Liga in eine andere aktive Liga verschieben ----
+        [HttpPost, ValidateAntiForgeryToken]
+        [Authorize(Policy = "Admin.League.Standings")]
+        public async Task<IActionResult> TransferStanding(int rowId, string targetLeagueId)
+        {
+            var row = await _db.DriverStandings.AsTracking().FirstOrDefaultAsync(s => s.RowId == rowId);
+            if (row is null)
+            {
+                TempData["AdminMessage"] = "Fahrer-Zeile nicht gefunden — bitte Seite neu laden.";
+                return RedirectToAction("Transfers");
+            }
+
+            var sourceLeagueId = row.LeagueId;
+            var source = await _db.Leagues.AsNoTracking().FirstOrDefaultAsync(l => l.Id == sourceLeagueId);
+            var target = await _db.Leagues.AsNoTracking()
+                .FirstOrDefaultAsync(l => l.Id == (targetLeagueId ?? string.Empty));
+
+            if (source is null || target is null)
+            {
+                TempData["AdminMessage"] = "Quell- oder Ziel-Liga nicht gefunden.";
+                return RedirectToAction("Transfers");
+            }
+            if (source.Id == target.Id)
+            {
+                TempData["AdminMessage"] = "Quell- und Ziel-Liga sind identisch.";
+                return RedirectToAction("Transfers");
+            }
+            if (source.IsArchived || target.IsArchived)
+            {
+                TempData["AdminMessage"] = "Archivierte Ligen können keine Fahrer abgeben oder aufnehmen.";
+                return RedirectToAction("Transfers");
+            }
+
+            var name = (row.Driver ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                TempData["AdminMessage"] = "Die Fahrer-Zeile hat keinen Namen.";
+                return RedirectToAction("Transfers");
+            }
+            var nameLower = name.ToLowerInvariant();
+
+            // Doppelter Fahrer im Ziel = Identitätskonflikt → harter Abbruch.
+            var duplicate = await _db.DriverStandings.AnyAsync(s =>
+                s.LeagueId == target.Id && s.Driver != null && s.Driver.Trim().ToLower() == nameLower);
+            if (duplicate)
+            {
+                TempData["AdminMessage"] = $"'{name}' steht in '{target.Name}' bereits im Roster — nichts verschoben.";
+                return RedirectToAction("Transfers");
+            }
+
+            // Belegte Nummer = Kosmetik → verschieben, aber ohne Nummer.
+            int? numberToUse = row.DriverNumber;
+            if (numberToUse.HasValue && await _db.DriverStandings.AnyAsync(s =>
+                    s.LeagueId == target.Id && s.DriverNumber == numberToUse.Value))
+            {
+                numberToUse = null;
+            }
+
+            // Ersatz-Bezug nur übernehmen, wenn der Stammfahrer im Ziel existiert.
+            string? reserveFor = null;
+            if (row.IsReserveDriver && !string.IsNullOrWhiteSpace(row.ReserveForDriver))
+            {
+                var reserveLower = row.ReserveForDriver.Trim().ToLowerInvariant();
+                var mainExists = await _db.DriverStandings.AnyAsync(s =>
+                    s.LeagueId == target.Id && !s.IsReserveDriver
+                    && s.Driver != null && s.Driver.Trim().ToLower() == reserveLower);
+                if (mainExists) reserveFor = row.ReserveForDriver.Trim();
+            }
+
+            var nextPosition = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id) + 1;
+
+            _db.DriverStandings.Add(new DriverStanding
+            {
+                LeagueId = target.Id,
+                Position = nextPosition,
+                Driver = name,
+                Team = row.Team ?? string.Empty,
+                DriverNumber = numberToUse,
+                Points = 0,
+                Wins = 0,
+                PointsAdjustment = 0,
+                IsReserveDriver = row.IsReserveDriver,
+                ReserveForDriver = reserveFor,
+                ReserveStarts = 0,
+                ReservePointsForMain = 0
+            });
+            _db.DriverStandings.Remove(row);
+            await _db.SaveChangesAsync();
+
+            await RecalculateAsync(target.Id);
+            await RecalculateAsync(source.Id);
+
+            await _audit.LogAndSaveAsync("TransferStanding", "DriverStanding", rowId.ToString(),
+                $"Von={source.Id}, Nach={target.Id}, Fahrer={name}, Nummer={numberToUse?.ToString() ?? "-"}, Ersatz={row.IsReserveDriver}");
+
+            var msg = $"'{name}' von '{source.Name}' nach '{target.Name}' verschoben.";
+            if (row.DriverNumber.HasValue && numberToUse is null)
+                msg += $" Die Nummer {row.DriverNumber} war im Ziel vergeben — ohne Nummer übernommen.";
+            if (row.IsReserveDriver && !string.IsNullOrWhiteSpace(row.ReserveForDriver) && reserveFor is null)
+                msg += $" Der Ersatz-Bezug auf '{row.ReserveForDriver}' existiert im Ziel nicht — entfernt.";
+            TempData["AdminMessage"] = msg;
+
+            return RedirectToAction("Transfers");
+        }
+
         // ---- Sammel-Speichern aller Standings (Anlegen + Ändern + Löschen in einem Durchgang) ----
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveAllStandings(
