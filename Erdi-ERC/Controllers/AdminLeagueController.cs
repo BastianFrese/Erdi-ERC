@@ -447,6 +447,24 @@ namespace Erdi_ERC.Controllers
                 if (mainExists) reserveFor = row.ReserveForDriver.Trim();
             }
 
+            // Zieht ein Stammfahrer weg, verlieren Ersatzfahrer der Quell-Liga ihren Bezug —
+            // sonst bleibt dort ein Verweis auf einen Namen, den es in der Liga nicht mehr gibt.
+            var clearedReserveLinks = new List<string>();
+            if (!row.IsReserveDriver)
+            {
+                var sourceReserves = await _db.DriverStandings.AsTracking()
+                    .Where(s => s.LeagueId == source.Id && s.IsReserveDriver && s.ReserveForDriver != null)
+                    .ToListAsync();
+                foreach (var reserve in sourceReserves)
+                {
+                    if (reserve.ReserveForDriver!.Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        reserve.ReserveForDriver = null;
+                        clearedReserveLinks.Add(reserve.Driver);
+                    }
+                }
+            }
+
             var nextPosition = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id) + 1;
 
             _db.DriverStandings.Add(new DriverStanding
@@ -478,6 +496,8 @@ namespace Erdi_ERC.Controllers
                 msg += $" Die Nummer {row.DriverNumber} war im Ziel vergeben — ohne Nummer übernommen.";
             if (row.IsReserveDriver && !string.IsNullOrWhiteSpace(row.ReserveForDriver) && reserveFor is null)
                 msg += $" Der Ersatz-Bezug auf '{row.ReserveForDriver}' existiert im Ziel nicht — entfernt.";
+            if (clearedReserveLinks.Count > 0)
+                msg += $" Ersatz-Bezüge auf '{name}' in '{source.Name}' wurden entfernt ({string.Join(", ", clearedReserveLinks)}).";
             TempData["AdminMessage"] = msg;
 
             return RedirectToAction("Transfers");

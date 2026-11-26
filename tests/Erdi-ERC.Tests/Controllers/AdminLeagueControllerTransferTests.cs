@@ -192,6 +192,33 @@ public class AdminLeagueControllerTransferTests
     }
 
     [Fact]
+    public async Task TransferStanding_mainDriverLeavesSourceReservesWithoutDanglingLink()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.Leagues.Add(new League { Id = "l2", Name = "Liga 2" });
+        var main = new DriverStanding { LeagueId = "l1", Position = 1, Driver = "Max", Team = "Ferrari" };
+        ctx.Db.DriverStandings.Add(main);
+        ctx.Db.DriverStandings.Add(new DriverStanding
+        {
+            LeagueId = "l1",
+            Position = 2,
+            Driver = "Ersatz",
+            IsReserveDriver = true,
+            ReserveForDriver = "Max"
+        });
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        await ctrl.TransferStanding(main.RowId, "l2");
+
+        using var verify = ctx.NewContext();
+        var reserve = await verify.DriverStandings.SingleAsync(s => s.LeagueId == "l1" && s.Driver == "Ersatz");
+        Assert.Null(reserve.ReserveForDriver); // kein hängender Verweis in der Quell-Liga
+        Assert.True(await verify.DriverStandings.AnyAsync(s => s.LeagueId == "l2" && s.Driver == "Max"));
+    }
+
+    [Fact]
     public async Task TransferStanding_missingRow_reportsMessage()
     {
         using var ctx = new SqliteTestContext();
