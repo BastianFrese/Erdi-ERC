@@ -44,6 +44,9 @@
                     <a class="btn btn-success" asp-controller="AdminApplications" asp-action="ManualRegister" asp-route-leagueId="@Model.Id">
                         <i class="bi bi-person-plus me-1"></i>Fahrer manuell registrieren
                     </a>
+                    <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="Transfers">
+                        <i class="bi bi-arrow-left-right me-1"></i>Fahrer-Transfer
+                    </a>
                     <form asp-controller="AdminLeague" asp-action="ValidateReserveData" method="post" class="d-inline" onsubmit="return confirm('Reservefahrer-Daten dieser Liga prüfen?');">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="leagueId" value="@Model.Id" />

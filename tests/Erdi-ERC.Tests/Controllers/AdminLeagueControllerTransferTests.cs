@@ -207,6 +207,29 @@ public class AdminLeagueControllerTransferTests
         Assert.Contains("nicht gefunden", msg!);
     }
 
+    // ── Übersichtsseite ─────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Transfers_listsOnlyActiveLeaguesOrdered()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l2", Name = "Zweite", SortOrder = 2 });
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Erste", SortOrder = 1 });
+        ctx.Db.Leagues.Add(new League { Id = "alt", Name = "Alt", IsArchived = true });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "l1", Position = 2, Driver = "Stamm", Team = "Ferrari" });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "l1", Position = 1, Driver = "Ersatz", IsReserveDriver = true });
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        var result = await ctrl.Transfers();
+
+        var view = Assert.IsType<ViewResult>(result);
+        Assert.Equal("~/Views/Admin/LeagueTransfers.cshtml", view.ViewName);
+        var leagues = Assert.IsAssignableFrom<List<League>>(view.Model);
+        Assert.Equal(new[] { "l1", "l2" }, leagues.Select(l => l.Id).ToArray());
+        Assert.Equal(new[] { "Stamm", "Ersatz" }, leagues[0].Standings.Select(s => s.Driver).ToArray());
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────
 
     private sealed class NullTempDataProvider : ITempDataProvider

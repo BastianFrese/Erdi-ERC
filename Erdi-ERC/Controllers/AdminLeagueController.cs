@@ -356,6 +356,28 @@ namespace Erdi_ERC.Controllers
             return RedirectToAction("EditLeague", "AdminLeagueManagement", new { id = leagueId });
         }
 
+        // ---- Transfer-Übersicht: alle aktiven Ligen mit Roster auf einer Seite ----
+        [HttpGet]
+        [Authorize(Policy = "Admin.League.Standings")]
+        public async Task<IActionResult> Transfers()
+        {
+            var leagues = await _db.Leagues
+                .AsNoTracking()
+                .Where(l => !l.IsArchived)
+                .Include(l => l.Standings)
+                .OrderBy(l => l.SortOrder)
+                .ThenBy(l => l.Name)
+                .ToListAsync();
+
+            foreach (var league in leagues)
+                league.Standings = league.Standings
+                    .OrderBy(s => s.IsReserveDriver)
+                    .ThenBy(s => s.Position)
+                    .ToList();
+
+            return View("~/Views/Admin/LeagueTransfers.cshtml", leagues);
+        }
+
         // ---- Fahrer-Transfer: Zeile aus einer aktiven Liga in eine andere aktive Liga verschieben ----
         [HttpPost, ValidateAntiForgeryToken]
         [Authorize(Policy = "Admin.League.Standings")]

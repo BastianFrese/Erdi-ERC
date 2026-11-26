@@ -114,6 +114,12 @@
                     <a class="@ligaNavClass" asp-controller="Admin" asp-action="Index">
                         <i class="bi bi-trophy-fill"></i> Liga verwalten
                     </a>
+                    @if (canLeagueStandings)
+                    {
+                        <a class="@Nav("AdminLeague","Transfers")" asp-controller="AdminLeague" asp-action="Transfers">
+                            <i class="bi bi-arrow-left-right"></i> Fahrer-Transfers
+                        </a>
+                    }
                     <a class="@Nav("AdminRaceCalendar","Index")" asp-controller="AdminRaceCalendar" asp-action="Index">
                         <i class="bi bi-calendar3"></i> Rennkalender
                     </a>
