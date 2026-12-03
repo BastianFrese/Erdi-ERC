@@ -121,6 +121,53 @@ namespace Erdi_ERC.Controllers
             var custom = await _db.CustomAchievements
                 .Where(c => aliases.Contains(c.Driver))
                 .ToListAsync();
+
+            // Season-Awards: Gewinner geschlossener Abstimmungen als Profil-Badge einspeisen —
+            // gleicher Anzeigepfad wie CustomAchievements, also keine eigene Tabelle/Migration.
+            var closedAwards = await _db.SeasonAwards.AsNoTracking()
+                .Where(a => a.IsClosed)
+                .ToListAsync();
+            if (closedAwards.Count > 0)
+            {
+                var closedIds = closedAwards.Select(a => a.Id).ToList();
+                var votesByAward = (await _db.SeasonAwardNominations.AsNoTracking()
+                        .Where(n => closedIds.Contains(n.AwardId))
+                        .ToListAsync())
+                    .GroupBy(n => n.AwardId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                var badgeOrder = 0;
+                foreach (var award in closedAwards)
+                {
+                    if (!votesByAward.TryGetValue(award.Id, out var awardVotes)) continue;
+                    foreach (var winner in SeasonAwardTally.Winners(awardVotes))
+                    {
+                        if (!aliases.Contains(winner.Driver)) continue;
+
+                        var season = string.IsNullOrWhiteSpace(award.Season) ? string.Empty : $" {award.Season.Trim()}";
+                        var voteText = winner.Tied
+                            ? $"Gleichstand mit {winner.Votes} Stimmen"
+                            : $"{winner.Votes} {(winner.Votes == 1 ? "Stimme" : "Stimmen")}";
+                        var desc = award.Description?.Trim();
+
+                        custom.Add(new CustomAchievement
+                        {
+                            Id = -1 - badgeOrder++, // negativ: kollidiert nie mit echten Ids
+                            Driver = winner.Driver,
+                            Title = $"{award.Name}{season}",
+                            Description = string.IsNullOrWhiteSpace(desc)
+                                ? $"Season-Award · {voteText}"
+                                : $"{desc} · {voteText}",
+                            Icon = "bi-trophy-fill",
+                            Tone = "violet",
+                            Tier = "platinum",
+                            Category = "Season-Award",
+                            AwardedAt = award.ClosedAt ?? award.CreatedAt
+                        });
+                    }
+                }
+            }
+
             // Achievement-Definitionen sind quasi-statisch (Admin pflegt sie selten) → aus Cache.
             var defs = await _staticCache.GetActiveAchievementDefinitionsAsync();
             detail.Achievements = DriverAchievementsHelper.Compute(detail, custom, defs.ToList()).ToList();

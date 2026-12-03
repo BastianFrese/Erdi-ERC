@@ -174,6 +174,36 @@ public class ProfileControllerTests
         Assert.Equal(75, vm.TotalPoints);
     }
 
+    /// <summary>Gewinner eines geschlossenen Season-Awards bekommen im Profil einen Badge;
+    /// ein offener Award (noch nicht abgestimmt) bleibt unsichtbar.</summary>
+    [Fact]
+    public async Task Index_zeigtGewonnenenSeasonAwardAlsBadge()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.DriverProfiles.Add(new DriverProfile { DiscordId = "7", DiscordName = "Award Held" });
+        ctx.Db.SaveChanges();
+
+        var closed = new SeasonAward { Name = "Fahrer des Jahres", Season = "2026", IsClosed = true, ClosedAt = DateTime.UtcNow };
+        var open = new SeasonAward { Name = "Rookie des Jahres", Season = "2026", IsClosed = false };
+        ctx.Db.SeasonAwards.AddRange(closed, open);
+        ctx.Db.SaveChanges();
+
+        ctx.Db.SeasonAwardNominations.AddRange(
+            new SeasonAwardNomination { AwardId = closed.Id, LeagueId = "div-main", Driver = "Award Held", DiscordId = "u1" },
+            new SeasonAwardNomination { AwardId = closed.Id, LeagueId = "div-main", Driver = "Award Held", DiscordId = "u2" },
+            new SeasonAwardNomination { AwardId = closed.Id, LeagueId = "div-main", Driver = "Anderer", DiscordId = "u3" },
+            new SeasonAwardNomination { AwardId = open.Id, LeagueId = "div-main", Driver = "Award Held", DiscordId = "u4" });
+        ctx.Db.SaveChanges();
+
+        var result = await CreateController(ctx).Index("7");
+
+        var view = Assert.IsType<ViewResult>(result);
+        var vm = Assert.IsType<DriverDetailViewModel>(view.Model);
+        var badge = Assert.Single(vm.Achievements, a => a.Category == "Season-Award");
+        Assert.Equal("Fahrer des Jahres 2026", badge.Title);
+        Assert.True(badge.IsUnlocked);
+    }
+
     private sealed class NoopAudit : IAdminAuditService    {
         public Task LogAsync(string action, string entityType, string entityId, string details) => Task.CompletedTask;
         public Task LogAndSaveAsync(string action, string entityType, string entityId, string details) => Task.CompletedTask;
