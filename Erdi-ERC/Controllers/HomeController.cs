@@ -68,14 +68,16 @@ namespace Erdi_ERC.Controllers
         public IActionResult Maintenance() => View("Maintenance");
 
         /// <summary>
-        /// Seite zum F1-25-Streckenbranding. Die Datei selbst liegt im
-        /// downloads-Ordner und wird dort vom StaticFile-Middleware ausgeliefert —
-        /// nicht ueber eine Controller-Aktion: bei 36 MB sind Bereichsanfragen
-        /// (Fortsetzen unterbrochener Downloads) und das Caching des
-        /// Middlewares besser als ein MVC-Durchlauf.
+        /// Launcher-Downloadseite. Installer und Ladebild liegen unter
+        /// download.erdi-erc.de; die Seite selbst steht hier, damit der Weg
+        /// von der Community-Seite ein einziger Klick ist.
         /// </summary>
         [HttpGet]
-        public IActionResult Mods() => View();
+        public IActionResult Launcher() => View();
+
+        /// <summary>Alter Pfad der Mod-Seite — Lesezeichen und Links bleiben gueltig.</summary>
+        [HttpGet]
+        public IActionResult Mods() => RedirectToActionPermanent(nameof(Launcher));
 
         /// <summary>Liefert die neueste .exe aus dem downloads-Ordner als Download — kein fester Dateiname.</summary>
         [HttpGet]

@@ -1,0 +1,175 @@
+@{
+    ViewData["Title"] = "Launcher";
+    Layout = "_Layout";
+
+    // Fassung, Groesse und Pruefsumme stammen aus
+    // https://download.erdi-erc.de/updates.json (dort liest der Launcher seine
+    // Aktualisierung). Bei einer neuen Fassung hier nachziehen.
+    const string Fassung = "1.5.23";
+    const string PaketGroesse = "65,0 MB";
+    const string Pruefsumme = "ec56320676752e6527a9cff9cfc8f4129541a0b63de6cd6af470c57cf9b65b63";
+    const string DownloadUrl = "https://download.erdi-erc.de/ERC-Launcher-1.5.23-setup.exe";
+}
+
+<section class="f1-hero">
+    <span class="f1-hero__eyebrow"><span class="f1-pulse-dot"></span> ERC Launcher &middot; Windows 10/11</span>
+    <h1 class="f1-hero__title">F1&nbsp;25 mit den <em>Mods der Liga</em> starten</h1>
+    <p class="f1-hero__lead">
+        Startet <strong>F1 25</strong> mit den Mods der Liga, gleicht sie vor dem Beitreten ab
+        und &ouml;ffnet die Lobby &uuml;ber unseren eigenen Server &ndash; ohne Konto, ohne offenen Port.
+    </p>
+
+    <div class="f1-hero__actions">
+        <div class="mod-download">
+            <a class="f1-btn f1-btn--primary" href="@DownloadUrl">
+                <i class="f1-icon" data-lucide="download"></i> Launcher installieren (@PaketGroesse)
+            </a>
+            <span class="mod-download__meta">
+                Fassung @Fassung &middot; Windows 10/11 &middot; SHA-256
+                <code>@Pruefsumme</code>
+            </span>
+        </div>
+    </div>
+</section>
+
+<section class="f1-section">
+    <div class="f1-section__head">
+        <span class="f1-section__bar" aria-hidden="true"></span>
+        <h2 class="f1-section__title">Neu in dieser Fassung</h2>
+        <span class="f1-section__chip">@Fassung</span>
+    </div>
+
+    <ul class="mod-aenderungen">
+        <li><strong>Neuer Unterbau:</strong> Karriere-Absturz beim Verlassen des Team-HQ behoben, Strecken-Addons bringen ihren eigenen Intro-Film mit, und ein besch&auml;digtes Archiv h&auml;lt den Start nicht mehr an.</li>
+        <li><strong>Ampel auf der Startseite:</strong> Raumserver, Relay und Download auf einen Blick, alle zwei Minuten gepr&uuml;ft.</li>
+        <li><strong>Neuer Unterbau:</strong> das Spiel wird in jeder unterst&uuml;tzten Fassung erkannt &ndash; Steam und EA App, beide auf 1.0.145.</li>
+        <li><strong>Der Launcher spricht Deutsch.</strong> Alle Texte sind &uuml;bersetzt und einfach geschrieben &ndash; ohne Fachbegriffe.</li>
+        <li><strong>Zusammen fahren:</strong> einer macht die Lobby auf, die anderen tippen den vierstelligen Code ein. Kein Konto n&ouml;tig.</li>
+        <li><strong>Die Mods passen zusammen:</strong> vor dem Beitreten pr&uuml;ft der Launcher, ob beide Seiten dieselben Mods haben.</li>
+        <li><strong>Neuer Ladebildschirm und Hilfe-Seite</strong> mit dem Weg, uns &uuml;ber Ko-fi zu unterst&uuml;tzen.</li>
+    </ul>
+</section>
+
+<section class="f1-section">
+    <div class="f1-section__head">
+        <span class="f1-section__bar" aria-hidden="true"></span>
+        <h2 class="f1-section__title">So geht es</h2>
+    </div>
+
+    <ol class="mod-schritte">
+        <li>
+            <span class="mod-schritte__titel">Herunterladen und ausf&uuml;hren</span>
+            <span class="mod-schritte__text">
+                Der Installer richtet alles f&uuml;r den angemeldeten Benutzer ein &ndash;
+                keine Administratorrechte n&ouml;tig.
+            </span>
+        </li>
+        <li>
+            <span class="mod-schritte__titel">F1&nbsp;25 muss installiert sein</span>
+            <span class="mod-schritte__text">Steam. Sonst wird nichts weiter gebraucht.</span>
+        </li>
+        <li>
+            <span class="mod-schritte__titel">Starten</span>
+            <span class="mod-schritte__text">
+                Beim ersten Mal die Bedingungen f&uuml;r das modifizierte Spiel best&auml;tigen.
+                Sp&auml;tere Fassungen holt der Launcher selbst &uuml;ber
+                <em>Einstellungen &rarr; Aktualisierung</em>.
+            </span>
+        </li>
+    </ol>
+</section>
+
+<section class="f1-section">
+    <div class="f1-section__head">
+        <span class="f1-section__bar" aria-hidden="true"></span>
+        <h2 class="f1-section__title">Zusammen fahren</h2>
+    </div>
+
+    <ol class="mod-schritte">
+        <li>
+            <span class="mod-schritte__titel">Im Hauptmen&uuml; warten</span>
+            <span class="mod-schritte__text">Beide starten F1&nbsp;25 und bleiben im Hauptmen&uuml;.</span>
+        </li>
+        <li>
+            <span class="mod-schritte__titel">Lobby erstellen</span>
+            <span class="mod-schritte__text">
+                Einer &ouml;ffnet im Launcher <em>Online &rarr; Lobby</em> und dr&uuml;ckt
+                <em>Lobby erstellen</em> &ndash; es erscheint ein Raumcode aus vier Zeichen.
+            </span>
+        </li>
+        <li>
+            <span class="mod-schritte__titel">Code eingeben</span>
+            <span class="mod-schritte__text">
+                Die anderen tippen den Code unter <em>Einem Raum beitreten</em> ein und warten,
+                bis der Mod-Stand abgeglichen ist.
+            </span>
+        </li>
+        <li>
+            <span class="mod-schritte__titel">Play dr&uuml;cken</span>
+            <span class="mod-schritte__text">
+                Zur&uuml;ck in der Lobby auf <strong>Play</strong> &ndash; das Spiel &ouml;ffnet die
+                gemeinsame Sitzung.
+            </span>
+        </li>
+    </ol>
+</section>
+
+<figure class="mod-vergleich__bild mod-ladebild">
+    <img src="~/images/mods/ladebildschirm.png" width="1920" height="1080" loading="lazy" decoding="async"
+         alt="Ladebildschirm des Launchers: Boxengasse mit dem ERC-Auto und vier Instrumenten" />
+    <figcaption>Ladebildschirm &middot; Boxengasse und vier Instrumente</figcaption>
+</figure>
+
+<section class="f1-section">
+    <div class="f1-section__head">
+        <span class="f1-section__bar" aria-hidden="true"></span>
+        <h2 class="f1-section__title">&Auml;nderungen</h2>
+    </div>
+
+    <dl class="mod-versionen">
+        <div><dt>1.5.23</dt><dd>Neuer Unterbau 1.10.59: Karriere-Absturz beim Verlassen des Team-HQ behoben, Strecken-Addons bringen ihren Intro-Film mit, ein besch&auml;digtes Archiv h&auml;lt den Start nicht mehr an.</dd></div>
+        <div><dt>1.4.4</dt><dd>Neuer Unterbau: Addons mit besch&auml;digten Dateien halten den Start an statt halb zu laden, Karriere- und Strecken-Korrekturen, schnellere Streckenpr&uuml;fung.</dd></div>
+        <div><dt>1.4.3</dt><dd>Neuer Unterbau: EA App mit Leerzeichen im Pfad, Steam-Dateien nach einer Pr&uuml;fung, importierte Strecken getrennt von Katalog-Addons.</dd></div>
+        <div><dt>1.4.2</dt><dd>Der Name im Spiel kommt jetzt aus Discord &ndash; das Profil bleibt, wie es ist. Der Banner tr&auml;gt unser Bild, der fremde Dokumentations-Link ist raus.</dd></div>
+        <div><dt>1.4.1</dt><dd>Die Liga-Mod ist nicht mehr im Installer, solange sie noch in Entwicklung ist. Eine fr&uuml;here Installation wird davon befreit.</dd></div>
+        <div><dt>1.4.0</dt><dd>Anmeldung mit Discord &uuml;ber unseren eigenen Server. Danach steht dein Name in der Lobby und in der Anzeige, wer gerade online ist.</dd></div>
+        <div><dt>1.3.9</dt><dd>Der Discord-Banner ist zur&uuml;ck und f&uuml;hrt auf unseren Server. Das fremde Start-Intro beim Start &uuml;ber eine Lobby ist aus.</dd></div>
+        <div><dt>1.3.8</dt><dd>Ein Update-Kanal statt zwei: jede Fassung zieht ihre Updates aus derselben Liste.</dd></div>
+        <div><dt>1.3.7</dt><dd>Beitreten in einen Raum l&auml;uft auf F1&nbsp;25 Build 1.0.145. Das Code-Muster, das fehlte, ist am laufenden Spiel abgelesen und nachgetragen.</dd></div>
+        <div><dt>1.3.6</dt><dd>Diagnosefassung: findet der Kern auf einer F1-25-Fassung den Spielmodus nicht, schreibt er den Code-Ausschnitt ins <code>loader.log</code>. Am Verhalten &auml;ndert sich nichts.</dd></div>
+        <div><dt>1.3.5</dt><dd>Beitreten in einen Raum funktioniert wieder: der Launcher &uuml;bergibt dem Starter die Umgebung als JSON-Liste, so wie der Starter sie liest.</dd></div>
+        <div><dt>1.3.4</dt><dd>Beitreten in einen Raum funktioniert wieder. Der Starter baut die Umgebung des Spiels neu auf und liest sie aus <code>SWOFTY_SESSION_ENV</code>.</dd></div>
+        <div><dt>1.3.3</dt><dd>Beitreten in einen Raum funktioniert wieder. Beim Wechsel auf den neuen Unterbau waren die Aufrufe verschwunden, die den Mehrspieler-Teil des Kerns starten.</dd></div>
+        <div><dt>1.3.2</dt><dd>Der Launcher sieht jetzt alle zehn Minuten nach, ob es eine neue Fassung gibt &ndash; der Knopf erscheint ohne Neustart.</dd></div>
+        <div><dt>1.3.1</dt><dd>Behebt den h&auml;ngenden Ladebildschirm beim Beitreten in einen Raum auf F1&nbsp;25 Build 1.0.145.</dd></div>
+        <div><dt>1.3.0</dt><dd>Eine Ampel auf der Startseite zeigt, ob Raumserver, Relay und Download erreichbar sind. Der Unterbau erkennt das Spiel &uuml;ber Muster statt fester Adressen.</dd></div>
+        <div><dt>1.2.2</dt><dd>Auf der Startseite steht jetzt, wie viele gerade spielen &ndash; und die Liga-Mod sagt den Stand im Renn-HUD an.</dd></div>
+        <div><dt>1.2.1</dt><dd>F1&nbsp;25 Build 1.0.145 l&auml;uft auch &uuml;ber die EA App, die Telemetrie liest die Pakete der Saison 2026.</dd></div>
+        <div><dt>1.2.0</dt><dd>Der Launcher l&auml;sst sich gr&ouml;&szlig;er stellen, das Zeitfahren rechnet wieder richtig, Karriere-Addons &uuml;berschreiben keine eigenen Werte mehr.</dd></div>
+        <div><dt>1.1.1</dt><dd>Die &Auml;nderungsliste zeigt wieder nur unsere Fassungen &ndash; fremde Notizen waren mit hereingekommen.</dd></div>
+        <div><dt>1.1.0</dt><dd>Neuer Unterbau: mehr Strecken passen hinein, die nasse Strecke trocknet richtig ab, und beim Beitreten steht der echte Grund.</dd></div>
+        <div><dt>1.0.2</dt><dd>Die &Auml;nderungen stehen jetzt auch hier auf der Seite, und jede Fassung hat ihre eigene Notiz.</dd></div>
+        <div><dt>1.0.1</dt><dd>Der Launcher spricht Deutsch, in einfachen Worten und ohne Fachbegriffe.</dd></div>
+        <div><dt>1.0.0</dt><dd>Die erste fertige Fassung: zusammen fahren &uuml;ber unseren Server, Mod-Abgleich vor dem Beitreten, neuer Ladebildschirm, Hilfe-Seite mit Ko-fi.</dd></div>
+    </dl>
+</section>
+
+<section class="f1-section">
+    <p class="mod-warnung">
+        <strong>Ein eigenes Steam-Konto pro Rechner.</strong> F1&nbsp;25 erkennt Spieler &uuml;ber die
+        Steam-Kennung. Meldet sich auf zwei Rechnern dasselbe Konto an, h&auml;lt das Spiel den Gast
+        f&uuml;r den Host &ndash; der Beitritt scheitert.
+    </p>
+</section>
+
+<section class="f1-section">
+    <div class="f1-section__head">
+        <span class="f1-section__bar" aria-hidden="true"></span>
+        <h2 class="f1-section__title">Weiteres</h2>
+    </div>
+    <ul class="mod-links">
+        <li><a href="https://ko-fi.com/leutnant_kampfwiener" target="_blank" rel="noopener">Unterst&uuml;tzen</a></li>
+        <li><a href="https://github.com/BastianFrese/erc-launcher-1918/releases" target="_blank" rel="noopener">Quelltext und Releases</a></li>
+        <li><a href="https://download.erdi-erc.de/ERC-Launcher-0.3.30-setup.exe">Vorige Fassung (0.3.30, ohne Lobbys)</a></li>
+    </ul>
+</section>

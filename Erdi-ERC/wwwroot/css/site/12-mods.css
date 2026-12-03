@@ -85,3 +85,49 @@
     color: var(--ink-2);
     overflow-wrap: anywhere;
 }
+.mod-download__meta code { overflow-wrap: anywhere; }
+
+/* --- Launcher: Neuerungen, Versionsliste, Links ------------------------ */
+.mod-aenderungen {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; gap: .7rem;
+    max-width: 70ch;
+}
+.mod-aenderungen > li {
+    position: relative;
+    padding-left: 1.1rem;
+    font-size: var(--fs-s);
+    color: var(--ink-2);
+    line-height: 1.55;
+}
+.mod-aenderungen > li::before {
+    content: ""; position: absolute; left: 0; top: .55em;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+}
+.mod-aenderungen strong { color: var(--ink); }
+
+.mod-versionen { margin: 0; display: grid; gap: .9rem; max-width: 80ch; }
+.mod-versionen > div {
+    display: grid; gap: .2rem .9rem;
+    padding-bottom: .9rem;
+    border-bottom: 1px solid var(--rule);
+}
+.mod-versionen > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.mod-versionen dt {
+    font: 700 var(--fs-s)/1.3 var(--ff-mono, var(--ff));
+    color: var(--ink);
+}
+.mod-versionen dd { margin: 0; font-size: var(--fs-s); color: var(--ink-2); line-height: 1.55; }
+@media (min-width: 640px) {
+    .mod-versionen > div { grid-template-columns: 5.5rem 1fr; align-items: start; }
+}
+
+.mod-links {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-wrap: wrap; gap: .5rem 1.5rem;
+}
+.mod-links a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.mod-links a:hover { color: var(--ink-2); }
+
+.mod-ladebild { margin: 2rem 0 2.5rem; }
