@@ -191,6 +191,12 @@ namespace Erdi_ERC.Controllers
 
             System.IO.File.Move(tempPath, path, overwrite: true);
 
+            // Die Ewige Liste hält ihr fertiges ViewModel 2 Minuten im Speicher — frischer
+            // Upload muss sofort sichtbar sein, also beide Ebenen leeren.
+            HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()
+                .Remove(StatsController.EwigeListeCacheKey);
+            await _outputCache.EvictByTagAsync("public", HttpContext.RequestAborted);
+
             await _audit.LogAsync("UploadEwigeListe", "EwigeListe", "active.xlsx", $"Size={workbook.Length}");
             TempData["AdminMessage"] = "Ewige Liste erfolgreich aktualisiert.";
             return RedirectToAction(nameof(Index));

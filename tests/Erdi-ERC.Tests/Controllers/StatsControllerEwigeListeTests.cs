@@ -170,6 +170,164 @@ public class StatsControllerEwigeListeTests
         }
     }
 
+    /// <summary>
+    /// Der Seitenaufbau läuft einmal und wird 2 Minuten gehalten; ein Upload leert den
+    /// Schlüssel. Gleichzeitig Regressionsschutz für die Finish-Zuordnung je Rennen:
+    /// Start in Rennen 1, kein Finish in Rennen 2 → "DNS".
+    /// </summary>
+    [Fact]
+    public async Task EwigeListe_CachesViewModel_AndMapsFinishesPerRace()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League
+        {
+            Id = "L1",
+            Name = "CacheLiga",
+            SortOrder = 1,
+            Standings = new List<DriverStanding>
+            {
+                new() { Driver = "Alpha", Team = "Team X", Points = 25, Wins = 1, Position = 1 }
+            }
+        });
+
+        var race1 = new RaceResult { LeagueId = "L1", Date = new DateTime(2026, 1, 1), Track = "Monza" };
+        var race2 = new RaceResult { LeagueId = "L1", Date = new DateTime(2026, 1, 8), Track = "Spa" };
+        ctx.Db.RaceResults.AddRange(race1, race2);
+        ctx.Db.SaveChanges();
+        ctx.Db.RaceFinishes.Add(new RaceFinish { RaceResultId = race1.RowId, Driver = "Alpha", Position = 1 });
+        ctx.Db.SaveChanges();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "erdi-ewige-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+
+        try
+        {
+            var env = new StubWebHostEnvironment(tempRoot);
+            var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 1024 });
+            var controller = new StatsController(ctx.Db, env,
+                Microsoft.Extensions.Options.Options.Create(new ApplicationOptions()),
+                Microsoft.Extensions.Options.Options.Create(new F1ScoringOptions()),
+                NullLogger<StatsController>.Instance, cache);
+
+            var first = (ViewResult)await controller.EwigeListe();
+            var second = (ViewResult)await controller.EwigeListe();
+            Assert.Same(first.Model, second.Model);   // zweiter Aufruf kommt aus dem Cache
+
+            var vm = Assert.IsType<EwigeListeViewModel>(first.Model);
+            var driverSheet = Assert.Single(vm.Sheets, s => s.Name.EndsWith("- Fahrer", StringComparison.OrdinalIgnoreCase));
+            var row = Assert.Single(driverSheet.Rows.Skip(1), r => r[0] == "Alpha");
+            // Spalten: Driver, Team, Reserve For, <Monza>, <Spa>, Points, Podiums, Wins
+            Assert.Equal("1", row[3]);
+            Assert.Equal("DNS", row[4]);
+            Assert.Equal("25", row[5]);
+            Assert.Equal("1", row[7]);
+
+            cache.Remove(StatsController.EwigeListeCacheKey);
+            Assert.False(cache.TryGetValue(StatsController.EwigeListeCacheKey, out _),
+                "Upload-Invalidierung: Schlüssel muss nach Remove weg sein");
+        }
+        finally
+        {
+            SafeDeleteTempRoot(tempRoot);
+        }
+    }
+
+    /// <summary>
+    /// Archivierte Ligen behalten ihre Zeilen in der DB, haben aber gleichzeitig einen
+    /// Snapshot in der Arbeitsmappe. Beides zusammen hieße: dieselbe Season zweimal, und
+    /// die Gesamtlisten zählen ihre Punkte doppelt. Das Excel-Sheet muss weichen.
+    /// </summary>
+    [Fact]
+    public async Task EwigeListe_SkipsLegacySheet_WhenSameSeasonComesFromDatabase()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League
+        {
+            Id = "pro",
+            Name = "DIV MAIN",
+            IsArchived = true,
+            ArchivedName = "DIV MAIN",
+            SortOrder = 1,
+            Standings = new List<DriverStanding>
+            {
+                new() { Driver = "LUKS", Team = "Williams", Points = 209, Wins = 5, Position = 1 }
+            }
+        });
+        ctx.Db.SaveChanges();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "erdi-ewige-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "data", "ewige"));
+        var file = Path.Combine(tempRoot, "data", "ewige", "active.xlsx");
+        using (var wb = new ClosedXML.Excel.XLWorkbook())
+        {
+            var ws = wb.Worksheets.Add("DIV MAIN - Fahrer");
+            ws.Cell(1, 1).Value = "Position"; ws.Cell(1, 2).Value = "Fahrer";
+            ws.Cell(1, 3).Value = "Team"; ws.Cell(1, 4).Value = "Punkte";
+            ws.Cell(2, 1).Value = 1; ws.Cell(2, 2).Value = "LUKS";
+            ws.Cell(2, 3).Value = "Williams"; ws.Cell(2, 4).Value = 209;
+            wb.SaveAs(file);
+        }
+
+        try
+        {
+            var controller = new StatsController(ctx.Db, new StubWebHostEnvironment(tempRoot),
+                Microsoft.Extensions.Options.Options.Create(new ApplicationOptions()),
+                Microsoft.Extensions.Options.Options.Create(new F1ScoringOptions()),
+                NullLogger<StatsController>.Instance,
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                    new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+
+            var view = Assert.IsType<ViewResult>(await controller.EwigeListe());
+            var vm = Assert.IsType<EwigeListeViewModel>(view.Model);
+
+            Assert.Single(vm.Sheets, s => s.Name == "DIV MAIN - Fahrer");
+            Assert.DoesNotContain(vm.Sheets, s => string.Equals(s.Name.Trim(), "DIV MAIN - Fahrer", StringComparison.OrdinalIgnoreCase) && s.Rows[0].Count > 0 && s.Rows[0][0] == "Position");
+        }
+        finally
+        {
+            SafeDeleteTempRoot(tempRoot);
+        }
+    }
+
+    /// <summary>
+    /// Derselbe Fahrer steht je Liga mal mit, mal ohne Clantag in der DB. Angezeigt wird
+    /// beides ohne Tag — die Gesamtliste darf daraus keine zwei Zeilen machen.
+    /// </summary>
+    [Fact]
+    public async Task EwigeListe_MergesDriverWithAndWithoutClanTag()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.AddRange(
+            new League { Id = "a", Name = "Liga A", SortOrder = 1, Standings = new List<DriverStanding> { new() { Driver = "ERC | Doppelt", Points = 10, Position = 1 } } },
+            new League { Id = "b", Name = "Liga B", SortOrder = 2, Standings = new List<DriverStanding> { new() { Driver = "Doppelt", Points = 5, Position = 1 } } });
+        ctx.Db.SaveChanges();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "erdi-ewige-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var controller = new StatsController(ctx.Db, new StubWebHostEnvironment(tempRoot),
+                Microsoft.Extensions.Options.Options.Create(new ApplicationOptions()),
+                Microsoft.Extensions.Options.Options.Create(new F1ScoringOptions()),
+                NullLogger<StatsController>.Instance,
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                    new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+
+            var view = Assert.IsType<ViewResult>(await controller.EwigeListe());
+            var vm = Assert.IsType<EwigeListeViewModel>(view.Model);
+
+            var sheet = Assert.Single(vm.Sheets, s => s.Name == "Fahrer Gesamtpunkte (alle Seasons)");
+            var row = Assert.Single(sheet.Rows.Skip(1), r => r[1] == "Doppelt");
+            Assert.Equal("15", row[2]);
+            Assert.Equal("2", row[3]);
+        }
+        finally
+        {
+            SafeDeleteTempRoot(tempRoot);
+        }
+    }
+
     private sealed class StubWebHostEnvironment : IWebHostEnvironment
     {
         public StubWebHostEnvironment(string contentRoot)

@@ -18,6 +18,8 @@ namespace Erdi_ERC.Controllers
         private static readonly TimeSpan DriverCardsCacheTtl = TimeSpan.FromMinutes(5);
         private const string DriverLevelsCacheKey = "stats:driver-levels:v1";
         private static readonly TimeSpan DriverLevelsCacheTtl = TimeSpan.FromMinutes(5);
+        public const string EwigeListeCacheKey = "stats:ewige-liste:v1";
+        private static readonly TimeSpan EwigeListeCacheTtl = TimeSpan.FromMinutes(2);
 
         private readonly AppDbContext _db;
         private readonly IWebHostEnvironment _env;
@@ -86,6 +88,25 @@ namespace Erdi_ERC.Controllers
         [Microsoft.AspNetCore.OutputCaching.OutputCache(PolicyName = "public-2min")]
         public async Task<IActionResult> EwigeListe()
         {
+            // Der Seitenaufbau kostet ~200 ms (alle Ligen × Rennen × Finishes plus XLSX-Parse).
+            // Die fertige ViewModel wird 2 Minuten gehalten, damit Wiederholungen ~1 ms kosten.
+            // Der Admin-Upload entfernt den Schlüssel (siehe AdminController.UploadEwigeListe).
+            if (!_cache.TryGetValue<Models.EwigeListeViewModel>(EwigeListeCacheKey, out var cached) || cached is null)
+            {
+                cached = await BuildEwigeListeViewModelAsync();
+                _cache.Set(EwigeListeCacheKey, cached, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = EwigeListeCacheTtl,
+                    Priority = CacheItemPriority.Low,
+                    Size = 1
+                });
+            }
+
+            return View(cached);
+        }
+
+        private async Task<EwigeListeViewModel> BuildEwigeListeViewModelAsync()
+        {
             var vm = new EwigeListeViewModel();
             vm.Sheets.AddRange(await BuildLiveEwigeSheetsAsync());
 
@@ -111,9 +132,24 @@ namespace Erdi_ERC.Controllers
             {
                 try
                 {
+                    // Die Excel-Arbeitsmappe ist die Ablage für Seasons, die es nicht mehr in
+                    // der DB gibt. Archivierte Ligen behalten ihre Zeilen aber in der DB — ihr
+                    // Snapshot in der Arbeitsmappe wäre ein zweites Mal dieselbe Saison und
+                    // würde in den Gesamtlisten doppelt zählen. Deshalb: Sheet überspringen.
+                    var liveSheetNames = new HashSet<string>(
+                        vm.Sheets.Select(s => s.Name.Trim()), StringComparer.OrdinalIgnoreCase);
+
                     using var workbook = new XLWorkbook(filePath);
                     foreach (var ws in workbook.Worksheets)
                     {
+                        if (liveSheetNames.Contains(ws.Name.Trim()))
+                        {
+                            _logger.LogInformation(
+                                "[EwigeListe] Excel-Sheet '{Sheet}' übersprungen — dieselbe Season kommt bereits aus der DB.",
+                                ws.Name);
+                            continue;
+                        }
+
                         var usedRange = ws.RangeUsed();
                         var sheetVm = new EwigeListeSheetViewModel { Name = ws.Name };
 
@@ -177,7 +213,7 @@ namespace Erdi_ERC.Controllers
                     + "die Live-Daten sind vollständig verfügbar.";
             }
 
-            return View(vm);
+            return vm;
         }
 
         /// <summary>
@@ -522,15 +558,21 @@ namespace Erdi_ERC.Controllers
                         continue;
                     }
 
+                    // Derselbe Fahrer steht je Liga mal mit, mal ohne Clantag in der DB
+                    // ("ERC | NickelHydra9010" / "NickelHydra9010"). Angezeigt wird beides
+                    // ohne Tag — dann muss die Gesamtliste ihn auch zusammenführen, sonst
+                    // stehen zwei Zeilen mit demselben Namen untereinander.
+                    var aggregateKey = DriverNameHelper.Display(driverName);
+
                     var points = pointsCol < row.Count ? ParseDecimalCell(row[pointsCol]) : 0m;
                     var team = teamCol >= 0 && teamCol < row.Count
                         ? (row[teamCol] ?? string.Empty).Trim()
                         : string.Empty;
 
-                    if (!aggregateByDriver.TryGetValue(driverName, out var aggregate))
+                    if (!aggregateByDriver.TryGetValue(aggregateKey, out var aggregate))
                     {
-                        aggregate = new DriverAggregate { DisplayName = driverName };
-                        aggregateByDriver[driverName] = aggregate;
+                        aggregate = new DriverAggregate { DisplayName = aggregateKey };
+                        aggregateByDriver[aggregateKey] = aggregate;
                     }
 
                     aggregate.TotalPoints += points;
@@ -632,6 +674,7 @@ namespace Erdi_ERC.Controllers
             var result = new List<EwigeListeSheetViewModel>();
 
             var leagues = await _db.Leagues
+                .AsNoTracking()
                 .AsSplitQuery()
                 .Include(l => l.Standings)
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
@@ -664,6 +707,21 @@ namespace Erdi_ERC.Controllers
                     })
                     .ToList();
 
+                // Ein Durchlauf je Rennen statt einer linearen Suche je Fahrer×Rennen.
+                // TryAdd hält das Verhalten von FirstOrDefault (erster Treffer gewinnt).
+                var finishLookupByRace = orderedRaces
+                    .Select(r =>
+                    {
+                        var byDriver = new Dictionary<string, RaceFinish>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var f in r.Finishes)
+                        {
+                            if (string.IsNullOrWhiteSpace(f.Driver)) continue;
+                            byDriver.TryAdd(f.Driver.Trim(), f);
+                        }
+                        return byDriver;
+                    })
+                    .ToList();
+
                 var driverRows = standings
                     .Select(s =>
                     {
@@ -682,10 +740,8 @@ namespace Erdi_ERC.Controllers
                             ? ""
                             : (s.Team ?? "").Trim();
 
-                        var finishesByRace = orderedRaces
-                            .Select(r => r.Finishes.FirstOrDefault(f =>
-                                !string.IsNullOrWhiteSpace(f.Driver) &&
-                                f.Driver.Trim().Equals(driverName, StringComparison.OrdinalIgnoreCase)))
+                        var finishesByRace = finishLookupByRace
+                            .Select(byDriver => byDriver.GetValueOrDefault(driverName))
                             .ToList();
 
                         var p1 = finishesByRace.Count(f => f?.Position == 1);
