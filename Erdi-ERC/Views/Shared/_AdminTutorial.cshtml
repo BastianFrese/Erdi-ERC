@@ -1,4 +1,4 @@
-@* Schwebender Hilfe-Button + interaktives Game-Tutorial (wird im Admin-Layout geladen). *@
+@* Schwebender Hilfe-Button + interaktives F1-Tutorial (wird im Admin-Layout geladen). *@
 <button type="button" class="adm-tut-fab" id="admTutFab" aria-haspopup="dialog" aria-controls="admTutOverlay" aria-expanded="false" title="Hilfe: Tutorial öffnen">
     <i class="bi bi-question-circle" aria-hidden="true"></i>
     <span class="adm-tut-fab__label">Tutorial</span>
@@ -7,32 +7,40 @@
 <div class="adm-tut-overlay" id="admTutOverlay" hidden>
     <div class="adm-tut-dim" id="admTutDim" aria-hidden="true"></div>
     <div class="adm-tut-highlight" id="admTutHighlight" aria-hidden="true"></div>
+    <div class="adm-tut-pointer" id="admTutPointer" aria-hidden="true">
+        <span class="adm-tut-pointer__tag">HIER</span>
+        <span class="adm-tut-pointer__arrow">▼</span>
+    </div>
 
     <div class="adm-tut-bubble" id="admTutBubble" role="dialog" aria-modal="true" aria-labelledby="admTutTitle">
-        <div class="adm-tut-bubble__bar" aria-hidden="true">
+        <div class="adm-tut-bubble__lights" id="admTutLights" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span>
-            <div class="adm-tut-eq"><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="adm-tut-bubble__head">
             <div class="adm-tut-bubble__kicker">
-                <i class="bi bi-broadcast me-1" aria-hidden="true"></i>Boxenfunk · Renningenieur
+                <span class="adm-tut-live" aria-hidden="true"></span>
+                Team Radio · Race Control
             </div>
             <button type="button" class="adm-tut-bubble__close" id="admTutClose" aria-label="Tutorial schließen">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
         </div>
         <div class="adm-tut-bubble__body">
-            <div class="adm-tut-bubble__progress" id="admTutProgress" aria-hidden="true"></div>
-            <div class="adm-tut-bubble__step" id="admTutStepCount"></div>
+            <div class="adm-tut-bubble__meta">
+                <div class="adm-tut-bubble__progress" id="admTutProgress" aria-hidden="true"></div>
+                <span class="adm-tut-bubble__lap" id="admTutStepCount"></span>
+            </div>
             <div class="adm-tut-bubble__icon" id="admTutIcon" aria-hidden="true"></div>
             <h2 class="adm-tut-bubble__title" id="admTutTitle"></h2>
             <p class="adm-tut-bubble__text" id="admTutText" aria-live="polite"></p>
+            <div class="adm-tut-auto" id="admTutAuto" aria-live="polite"></div>
         </div>
         <div class="adm-tut-bubble__foot">
             <button type="button" class="btn btn-sm btn-outline-secondary" id="admTutPrev">← Zurück</button>
             <span class="adm-tut-bubble__keys" aria-hidden="true">← → blättern · Esc schließen</span>
             <button type="button" class="btn btn-sm btn-primary" id="admTutNext">Weiter →</button>
         </div>
+        <div class="adm-tut-bubble__checker" aria-hidden="true"></div>
     </div>
 </div>
 
@@ -44,12 +52,15 @@
 
         const dim = document.getElementById('admTutDim');
         const highlight = document.getElementById('admTutHighlight');
+        const pointer = document.getElementById('admTutPointer');
         const bubble = document.getElementById('admTutBubble');
+        const lightsEl = document.getElementById('admTutLights');
         const progressEl = document.getElementById('admTutProgress');
         const stepCountEl = document.getElementById('admTutStepCount');
         const iconEl = document.getElementById('admTutIcon');
         const titleEl = document.getElementById('admTutTitle');
         const textEl = document.getElementById('admTutText');
+        const autoEl = document.getElementById('admTutAuto');
         const prevBtn = document.getElementById('admTutPrev');
         const nextBtn = document.getElementById('admTutNext');
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -57,11 +68,11 @@
         const tutorials = {
             dashboard: {
                 steps: [
-                    { icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Ich bin dein Renningenieur. Ich zeige dir hier alles — klicke einfach auf „Weiter“ oder auf das, was ich dir markiere.' },
+                    { icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Ich bin dein Renningenieur. Ich zeige dir hier alles — klicke auf „Weiter“ oder mach einfach mit, was ich dir markiere.' },
                     { icon: 'bi-trophy-fill', title: 'Liga anlegen', text: 'Hier trägst du den Namen der neuen Liga ein. Die ID lässt du leer, die wird automatisch gebaut.', selector: '#adm-league-name' },
                     { icon: 'bi-people-fill', title: 'Alle Ligen im Blick', text: 'Hier stehen deine Ligen. Mit dem Stift öffnest du eine Liga und trägst Fahrer, Teams und Rennen ein.', selector: '#ligen .adm-league-table' },
-                    { icon: 'bi-person-plus', title: 'Los geht’s', text: 'Klicke bei einer Liga auf den Stift. Dort wartet der nächste Funkspruch auf dich.', selector: '#ligen .adm-league-table__actions a[title="Bearbeiten"]' },
-                    { icon: 'bi-check-circle-fill', title: 'Geschafft!', text: 'Das war dein erster Boxenfunk. Über den ?-Button unten rechts rufe ich dich jederzeit wieder.' }
+                    { icon: 'bi-pencil-square', title: 'Ab in die Box', text: 'Klicke bei einer Liga auf den Stift — auf der nächsten Seite geht mein Funkspruch automatisch weiter.', selector: '#ligen .adm-league-table__actions a[title="Bearbeiten"]' },
+                    { icon: 'bi-check-circle-fill', title: 'Zieleinlauf!', text: 'Stark gefahren. Über den ?-Button unten rechts rufe ich dich jederzeit wieder auf den Funk.' }
                 ]
             },
             league: {
@@ -70,7 +81,7 @@
                     { icon: 'bi-person-plus', title: 'Ersatzfahrer?', text: 'Nur wenn der Fahrer einspringt, stellst du das auf „Ja“ — dann wählst du, für wen er fährt.', selector: '#new-driver-reserve' },
                     { icon: 'bi-check-circle-fill', title: 'Speichern', text: 'Mit „Fahrer speichern“ landet alles in der Liste. Bestehende Fahrer bearbeitest du per Klick auf ihre Zeile.', selector: '#standings-form button.btn-primary' },
                     { icon: 'bi-person-plus', title: 'Teams bilden', text: 'Hier geht es zu den Teams: Name ausdenken und zwei Fahrer auswählen.', selector: 'a[href^="/AdminLeague/Teams"]' },
-                    { icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Im Reiter „Rennen“ trägst du Ergebnisse ein — ich führe dich dort weiter.', selector: '[data-league-tab="rennen"]' }
+                    { icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Letzte Runde: Hier geht es zu den Rennergebnissen.', selector: '[data-league-tab="rennen"]' }
                 ]
             },
             teams: {
@@ -78,17 +89,17 @@
                     { icon: 'bi-person-vcard-fill', title: 'Teamname', text: 'Denk dir einen Namen für das Team aus, z. B. „Boxenluder“.', selector: '#newTeamName' },
                     { icon: 'bi-people-fill', title: 'Fahrer 1', text: 'Wähle den ersten Fahrer. Angezeigt werden nur Fahrer, die noch in keinem Team sind.', selector: '#newTeamDriver1' },
                     { icon: 'bi-people-fill', title: 'Fahrer 2', text: 'Und gleich den zweiten Fahrer dazu — ein Team besteht aus genau zwei Fahrern.', selector: '#newTeamDriver2' },
-                    { icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Klick auf „Team anlegen“ — fertig! Umbenennen oder löschen geht später über „Bearbeiten / Löschen“.', selector: '#team-neu button[type="submit"]' }
+                    { icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Alles klar zum Start: Klick auf „Team anlegen“ — fertig! Umbenennen oder löschen geht später über „Bearbeiten / Löschen“.', selector: '#team-neu button[type="submit"]' }
                 ]
             },
             race: {
                 steps: [
-                    { icon: 'bi-flag-fill', title: '1 · Datum & Strecke', text: 'Wann und wo war das Rennen? Beides ist Pflicht.', selector: '#raceDate' },
+                    { icon: 'bi-flag-fill', title: '1 · Datum & Strecke', text: 'Wann war das Rennen? Das Datum ist schon vorbelegt — ändere es, falls nötig.', selector: '#raceDate' },
                     { icon: 'bi-geo-alt-fill', title: 'Strecke', text: 'Trag die Strecke ein, z. B. „Australien“.', selector: '#raceTrack' },
-                    { icon: 'bi-clipboard-data', title: '2 · Platzierungen', text: 'Platz 1 ist der Sieger. Trage nur Fahrer ein, die ins Ziel gekommen sind. Alles andere ist freiwillig.', selector: '.race-position-block .race-position-select' },
-                    { icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Ausfälle kommen nicht in die Platzierungen — kreuz sie hier unten an.', selector: '.field-groups .field-group' },
+                    { icon: 'bi-clipboard-data', title: '2 · Platzierungen', text: 'Platz 1 ist der Sieger. Wähle den ersten Fahrer im Ziel — Platzierung 2 kommt gleich danach.', selector: '.race-position-block .race-position-select' },
+                    { icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Ausfälle kommen nicht in die Platzierungen — klapp diesen Bereich auf und kreuze sie an.', selector: '.field-groups .field-group' },
                     { icon: 'bi-car-front-fill', title: '3 · Auto je Team', text: 'Wähle für jedes Team das Auto, mit dem es gefahren ist. Beide Fahrer eines Teams fahren im selben Auto.', selector: '#teamCar_0' },
-                    { icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Hier siehst du die Vorschau. Stimmt alles? Dann klick auf „Ergebnis speichern“ — ich melde mich.', selector: '#enterRaceForm button[type="submit"].btn-lg' }
+                    { icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Hier siehst du die Vorschau. Stimmt alles? Dann klick auf „Ergebnis speichern“ — ab auf die Strecke!', selector: '#enterRaceForm button[type="submit"].btn-lg' }
                 ]
             }
         };
@@ -108,6 +119,8 @@
         let fullText = '';
         let typing = false;
         let posTimer = null;
+        let cleanupAuto = null;
+        let autoDone = false;
 
         const finishTyping = () => {
             if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
@@ -136,9 +149,15 @@
             bubble.classList.add('is-pop');
         };
 
+        const playStartLights = () => {
+            if (reduceMotion || !lightsEl) return;
+            lightsEl.classList.remove('is-firing');
+            void lightsEl.offsetWidth;
+            lightsEl.classList.add('is-firing');
+        };
+
         const revealTarget = (target) => {
             if (!target) return;
-            // In zugeklappten Details aufklappen und ggf. den passenden Liga-Tab aktivieren.
             let node = target;
             while (node && node !== document.body) {
                 if (node.tagName === 'DETAILS') node.open = true;
@@ -157,7 +176,7 @@
             const bw = bubble.offsetWidth;
             const bh = bubble.offsetHeight;
             const pad = 12;
-            const gap = 16;
+            const gap = 18;
             let left, top, placement = 'below';
             if (rect.bottom + gap + bh < window.innerHeight - pad) {
                 top = rect.bottom + gap;
@@ -170,9 +189,7 @@
                 if (rect.right + gap + bw < window.innerWidth - pad) { left = rect.right + gap; placement = 'right'; }
                 else { left = rect.left - gap - bw; placement = 'left'; }
             }
-            if (left == null) {
-                left = rect.left + rect.width / 2 - bw / 2;
-            }
+            if (left == null) left = rect.left + rect.width / 2 - bw / 2;
             left = Math.min(Math.max(pad, left), window.innerWidth - bw - pad);
             top = Math.min(Math.max(pad, top), window.innerHeight - bh - pad);
             bubble.style.left = Math.round(left) + 'px';
@@ -185,6 +202,86 @@
             highlight.style.height = (rect.height + 12) + 'px';
             highlight.classList.add('is-visible');
             dim.classList.remove('is-visible');
+
+            pointer.style.left = Math.round(rect.left + rect.width / 2) + 'px';
+            pointer.style.top = Math.round(Math.max(8, rect.top - 4)) + 'px';
+            pointer.classList.add('is-visible');
+        };
+
+        const inferAuto = (target) => {
+            if (!target) return null;
+            const tag = target.tagName;
+            if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return 'fill';
+            if (tag === 'SUMMARY' || target.matches('[data-league-tab]')) return 'click';
+            if (tag === 'A') {
+                const href = target.getAttribute('href') || '';
+                return href.startsWith('#') ? 'click' : 'navigate';
+            }
+            return null;
+        };
+
+        const autoHints = {
+            fill: 'Mach mit: Feld ausfüllen — ich springe automatisch weiter.',
+            click: 'Mach mit: hier klicken — ich springe automatisch weiter.',
+            navigate: 'Mach mit: hier klicken — auf der nächsten Seite geht mein Funkspruch weiter.'
+        };
+
+        const setupAuto = (target) => {
+            if (cleanupAuto) { cleanupAuto(); cleanupAuto = null; }
+            autoDone = false;
+            if (!autoEl) return;
+            autoEl.className = 'adm-tut-auto';
+            autoEl.innerHTML = '';
+            const kind = target ? inferAuto(target) : null;
+            if (!target || !kind) return;
+            autoEl.innerHTML = '<i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> ' + autoHints[kind];
+
+            let timer = null;
+            const trigger = () => {
+                if (autoDone || overlay.hidden) return;
+                autoDone = true;
+                if (timer) { clearTimeout(timer); timer = null; }
+                autoEl.classList.add('is-done');
+                autoEl.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Erkannt — weiter geht’s!';
+                setTimeout(() => {
+                    if (overlay.hidden) return;
+                    if (index === steps.length - 1) { confetti(); close(); }
+                    else go(1);
+                }, 480);
+            };
+
+            if (kind === 'fill') {
+                const initial = (target.value || '').trim();
+                const onFill = () => {
+                    const val = (target.value || '').trim();
+                    if (!val || val === initial) return;
+                    if (timer) clearTimeout(timer);
+                    timer = setTimeout(trigger, 900);
+                };
+                target.addEventListener('input', onFill);
+                target.addEventListener('change', onFill);
+                cleanupAuto = () => {
+                    target.removeEventListener('input', onFill);
+                    target.removeEventListener('change', onFill);
+                    if (timer) clearTimeout(timer);
+                };
+            } else if (kind === 'click') {
+                const onClick = () => { setTimeout(trigger, 280); };
+                target.addEventListener('click', onClick);
+                cleanupAuto = () => target.removeEventListener('click', onClick);
+            } else if (kind === 'navigate') {
+                const onClick = () => {
+                    try {
+                        const href = (target.getAttribute('href') || '').toLowerCase();
+                        const nextKey = href.includes('/adminleague/teams') ? 'teams'
+                            : (href.includes('/enterrace') || href.includes('/editrace')) ? 'race'
+                            : href.includes('editleague') ? 'league' : null;
+                        if (nextKey) sessionStorage.setItem('erc.tut.queue', nextKey);
+                    } catch (e) { /* sessionStorage nicht verfügbar */ }
+                };
+                target.addEventListener('click', onClick);
+                cleanupAuto = () => target.removeEventListener('click', onClick);
+            }
         };
 
         const renderStep = () => {
@@ -196,7 +293,7 @@
                 seg.className = 'adm-tut-seg' + (i < index ? ' is-done' : i === index ? ' is-current' : '');
                 progressEl.appendChild(seg);
             });
-            stepCountEl.textContent = 'Funkspruch ' + (index + 1) + ' von ' + steps.length;
+            stepCountEl.textContent = 'RUNDE ' + (index + 1) + ' / ' + steps.length;
             iconEl.replaceChildren();
             const ic = document.createElement('i');
             ic.className = 'bi ' + step.icon;
@@ -205,13 +302,17 @@
             titleEl.textContent = step.title;
             typeText(step.text);
             prevBtn.disabled = index === 0;
-            nextBtn.textContent = index === steps.length - 1 ? 'Fertig ✓' : 'Weiter →';
+            const isLast = index === steps.length - 1;
+            nextBtn.textContent = isLast ? 'Ins Ziel ✓' : 'Weiter →';
+            bubble.classList.toggle('is-final', isLast);
             resetBubbleAnimation();
+            playStartLights();
+            pointer.classList.remove('is-visible');
 
             const target = step.selector ? document.querySelector(step.selector) : null;
-            if (target) {
-                revealTarget(target);
-            }
+            if (target) revealTarget(target);
+            setupAuto(target);
+
             if (posTimer) clearTimeout(posTimer);
             if (target) {
                 bubble.classList.remove('is-centered');
@@ -245,18 +346,18 @@
             const rect = bubble.getBoundingClientRect();
             const cx = rect.left + rect.width / 2;
             const cy = rect.top + rect.height / 2;
-            const colors = ['var(--flag)', 'var(--slow)', 'var(--best)', 'var(--wet)', 'var(--fast)'];
-            for (let i = 0; i < 26; i++) {
+            const colors = ['var(--flag)', 'var(--slow)', 'var(--best)', 'var(--wet)', 'var(--fast)', '#fff', '#0b0c0e'];
+            for (let i = 0; i < 32; i++) {
                 const p = document.createElement('span');
                 p.className = 'adm-tut-confetti';
-                const angle = (Math.PI * 2 * i) / 26;
-                const dist = 90 + Math.random() * 120;
+                const angle = (Math.PI * 2 * i) / 32;
+                const dist = 90 + Math.random() * 140;
                 p.style.left = cx + 'px';
                 p.style.top = cy + 'px';
                 p.style.background = colors[i % colors.length];
                 p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
                 p.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
-                p.style.animationDelay = (Math.random() * 80) + 'ms';
+                p.style.animationDelay = (Math.random() * 90) + 'ms';
                 overlay.appendChild(p);
                 setTimeout(() => p.remove(), 1200);
             }
@@ -277,8 +378,10 @@
         const close = () => {
             finishTyping();
             if (posTimer) clearTimeout(posTimer);
+            if (cleanupAuto) { cleanupAuto(); cleanupAuto = null; }
             overlay.hidden = true;
             highlight.classList.remove('is-visible');
+            pointer.classList.remove('is-visible');
             dim.classList.remove('is-visible');
             fab.setAttribute('aria-expanded', 'false');
             document.body.classList.remove('adm-tut-open');
@@ -319,5 +422,16 @@
                 else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
             }
         });
+
+        // Auf der nächsten Seite automatisch weiterführen, wenn ein Tutorial-Link geklickt wurde.
+        try {
+            const queued = sessionStorage.getItem('erc.tut.queue');
+            if (queued) {
+                sessionStorage.removeItem('erc.tut.queue');
+                if (queued === pickTutorial()) {
+                    setTimeout(open, 400);
+                }
+            }
+        } catch (e) { /* sessionStorage nicht verfügbar */ }
     })();
 </script>
