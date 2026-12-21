@@ -3543,6 +3543,13 @@ color: var(--ink-2);
 font-size: .7rem;
 letter-spacing: 0;
 }
+/* Liga-Assistent: kompakte Fahrer-Zeilen (Bearbeiten aufklappbar) */
+.league-driver-row > details > summary { cursor: pointer; list-style: none; }
+.league-driver-row > details > summary::-webkit-details-marker { display: none; }
+.league-driver-row > details > summary:hover { background: rgba(128, 128, 128, .08); }
+.league-driver-row > details[open] > summary { background: rgba(128, 128, 128, .12); }
+.adm-panel summary.btn { list-style: none; }
+.adm-panel summary.btn::-webkit-details-marker { display: none; }
 /* =====================================================================
 07 · UTILITIES
 ===================================================================== */

@@ -13,9 +13,8 @@
         .OrderBy(x => x)
         .ToList();
 
-    // Bestenliste in zwei Blöcken: Stammfahrer und Ersatzfahrer. Die Formular-
-    // Arrays (rowId, driver, team …) bleiben indexgleich, weil die Zeilen in
-    // derselben Reihenfolge abgeschickt werden wie sie im Formular stehen.
+    // Stammfahrer und Ersatzfahrer bleiben in fester Reihenfolge, damit die Formular-Arrays
+    // (rowId, driver, team …) indexgleich abgeschickt werden.
     var standingsGroups = new List<(string Label, List<Erdi_ERC.Models.DriverStanding> Rows)>
     {
         ("Stammfahrer", Model.Standings.Where(s => !s.IsReserveDriver).ToList()),
@@ -29,7 +28,6 @@
     var isTeamLeague = Model.Teams.Any();
     var teamNameById = Model.Teams.ToDictionary(t => t.Id, t => t.Name);
 
-    // Schrittleiste „So richtest du die Liga ein" (archivierte Ligen blenden sie aus).
     var setupSteps = Model.IsArchived
         ? null
         : LeagueSetupHelper.Build(
@@ -44,7 +42,6 @@
                 : $"/AdminLeague/EnterRace?leagueId={Uri.EscapeDataString(Model.Id)}");
 }
 
-
 <div class="league-page">
     <div class="league-page-hero">
         <div>
@@ -55,44 +52,6 @@
                 <span class="league-page-pill">@(Model.IsArchived ? "Archiviert" : "Aktiv")</span>
             </div>
         </div>
-        <div class="league-page-side">
-            <div class="league-page-hero-card league-page-action-panel">
-                <div class="league-page-action-panel__title">Was möchtest du tun?</div>
-                <div class="league-page-action-panel__stack">
-                    <a class="btn btn-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">
-                        <i class="bi bi-flag-fill me-1"></i>Renn-Ergebnis eintragen
-                    </a>
-                    <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="Teams" asp-route-leagueId="@Model.Id">
-                        <i class="bi bi-people me-1"></i>Teams bilden
-                    </a>
-                    <a class="btn btn-outline-secondary" href="#standings">
-                        <i class="bi bi-person-plus me-1"></i>Fahrer eintragen
-                    </a>
-                </div>
-                <details class="mt-2">
-                    <summary>Mehr Aktionen</summary>
-                    <div class="league-page-action-panel__stack mt-2">
-                        <a class="btn btn-outline-secondary" asp-controller="Admin" asp-action="Index">← Zurück zum Dashboard</a>
-                        <a class="btn btn-success" asp-controller="AdminApplications" asp-action="ManualRegister" asp-route-leagueId="@Model.Id">
-                            <i class="bi bi-person-plus me-1"></i>Fahrer manuell registrieren
-                        </a>
-                        <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="Transfers">
-                            <i class="bi bi-arrow-left-right me-1"></i>Fahrer-Transfer
-                        </a>
-                        <form asp-controller="AdminLeague" asp-action="ValidateReserveData" method="post" class="d-inline" onsubmit="return confirm('Reservefahrer-Daten dieser Liga prüfen?');">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="leagueId" value="@Model.Id" />
-                            <button class="btn btn-outline-info w-100" type="submit">Reserve-Daten prüfen</button>
-                        </form>
-                        <form asp-action="RebuildLeagueStats" method="post" class="d-inline" onsubmit="return confirm('Stats für diese Liga neu berechnen?');">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="id" value="@Model.Id" />
-                            <button class="btn btn-outline-warning w-100" type="submit">Stats dieser Liga neu berechnen</button>
-                        </form>
-                    </div>
-                </details>
-            </div>
-        </div>
     </div>
 
     @if (setupSteps is not null)
@@ -100,645 +59,657 @@
         <partial name="_LeagueSetupSteps" model="setupSteps" />
     }
 
-    @if (recentRaceUndos.Count > 0)
-    {
-        <div class="card mb-4 shadow-sm league-page-surface">
-            <div class="card-header d-flex justify-content-between align-items-center gap-2">
-                <strong>Letzte Löschungen rückgängig</strong>
-                <button class="btn btn-sm btn-outline-secondary" type="button"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#recentRaceUndosCollapse"
-                        aria-expanded="false"
-                        aria-controls="recentRaceUndosCollapse">
-                    Ein-/Ausklappen
-                </button>
-            </div>
-            <div id="recentRaceUndosCollapse" class="collapse">
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Zeit (UTC)</th>
-                                    <th>Gelöschtes Rennen</th>
-                                    <th>Benutzer</th>
-                                    <th class="text-end">Aktion</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var undo in recentRaceUndos)
-                                {
-                                    <tr>
-                                        @* CreatedAt der Undo-Einträge ist UTC (DateTime.UtcNow). *@
-                                        <td>@undo.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                                        <td>#@undo.OriginalRaceId</td>
-                                        <td>@undo.Actor</td>
-                                        <td class="text-end">
-                                            <form asp-controller="AdminLeague" asp-action="UndoDeleteRace" method="post" class="d-inline" onsubmit="return confirm('Gelöschtes Rennen wiederherstellen?');">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="undoId" value="@undo.Id" />
-                                                <button class="btn btn-sm btn-outline-success" type="submit">Wiederherstellen</button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-    }
+    <ul class="nav nav-pills gap-2" id="leagueTabs" role="tablist" aria-label="Liga-Bereiche">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" type="button" role="tab" data-league-tab="fahrer" aria-controls="pane-fahrer" aria-selected="true">
+                <i class="bi bi-people me-1"></i>Fahrer <span class="text-muted">(@(mainCount + reserveCount))</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" type="button" role="tab" data-league-tab="rennen" aria-controls="pane-rennen" aria-selected="false">
+                <i class="bi bi-flag me-1"></i>Rennen <span class="text-muted">(@Model.Races.Count)</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" type="button" role="tab" data-league-tab="einstellungen" aria-controls="pane-einstellungen" aria-selected="false">
+                <i class="bi bi-sliders me-1"></i>Einstellungen
+            </button>
+        </li>
+    </ul>
 
-    <div class="card mb-4 shadow-sm league-page-surface" id="liga-details">
-        <div class="card-header"><strong>Name und Saison</strong></div>
-        <div class="card-body">
-            <p class="small text-muted mb-3">Name und Saison gelten für die ganze Liga. Alles andere ist freiwillig.</p>
-            <form asp-controller="AdminLeagueManagement" asp-action="UpdateLeague" method="post" class="row g-2" id="updateLeagueForm">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@Model.Id" />
-                <div class="col-md-4">
-                    <label class="form-label" for="leagueName">Name der Liga</label>
-                    <input class="form-control" id="leagueName" name="name" value="@Model.Name" required />
-                </div>
-                <div class="col-md-5">
-                    <label class="form-label" for="leagueDescription">Beschreibung (erscheint auf der öffentlichen Seite)</label>
-                    <textarea class="form-control" id="leagueDescription" name="description" rows="2">@Model.Description</textarea>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" for="leagueCurrentSeason">Saison (z. B. 2027) — leer lassen = alle Rennen zählen</label>
-                    <input class="form-control" id="leagueCurrentSeason" type="text" name="currentSeason" value="@Model.CurrentSeason" maxlength="32" placeholder="z. B. 2027" />
-                </div>
-                <div class="col-md-6 d-flex align-items-end">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="acceptsApplications" value="true" id="leagueAcceptsApplications" @(Model.AcceptsApplications ? "checked" : "") />
-                        <label class="form-check-label" for="leagueAcceptsApplications">Bewerbungen offen — die Liga erscheint im Bewerbungsformular</label>
-                    </div>
-                </div>
-                <div class="col-md-2 d-flex align-items-end">
-                    <button class="btn btn-primary w-100" type="submit">Speichern</button>
-                </div>
-                <details class="mb-3">
-                    <summary>Erweitert (nur bei Bedarf)</summary>
-                    <div class="row g-2 mt-2">
-                        <div class="col-md-3">
-                            <label class="form-label" for="leagueSortOrder">Anzeige-Reihenfolge — kleinere Zahl steht weiter oben</label>
-                            <input class="form-control" id="leagueSortOrder" type="number" name="sortOrder" value="@Model.SortOrder" min="0" max="9999" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="leagueCapacity">Maximale Stammfahrer — leer = unbegrenzt</label>
-                            <input class="form-control" id="leagueCapacity" type="number" name="capacity" value="@(Model.Capacity)" min="0" max="999" placeholder="∞" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="leagueDropWorst">Schlechteste Ergebnisse streichen — 0 = keines streichen</label>
-                            <input class="form-control" id="leagueDropWorst" type="number" name="dropWorstResults" value="@(Model.DropWorstResults)" min="0" max="99" placeholder="0" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="leagueNextSeason">Saison für Vorausbewerbungen</label>
-                            <input class="form-control" id="leagueNextSeason" type="text" name="nextSeason" value="@Model.NextSeason" maxlength="32" placeholder="z. B. 2027" />
-                        </div>
-                        <div class="col-md-6 d-flex align-items-end">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="countsTowardOverall" value="true" id="leagueCountsOverall" @(Model.CountsTowardOverall ? "checked" : "") />
-                                <input type="hidden" name="countsTowardOverall" value="false" />
-                                <label class="form-check-label" for="leagueCountsOverall">Zählt in der Gesamtwertung — nur für Ligen ohne Teams</label>
-                            </div>
-                        </div>
-                        <div class="col-md-6 d-flex align-items-end">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="applicationsOpenForNextSeason" value="true" id="leagueApplicationsOpenForNextSeason" @(Model.ApplicationsOpenForNextSeason ? "checked" : "") />
-                                <label class="form-check-label" for="leagueApplicationsOpenForNextSeason">Vorausbewerbungen erlauben — nur wenn eine nächste Saison eingetragen ist</label>
-                            </div>
-                        </div>
-                    </div>
-                </details>
-            </form>
-
-            @if (string.IsNullOrWhiteSpace(Model.CurrentSeason) || (Model.ApplicationsOpenForNextSeason && string.IsNullOrWhiteSpace(Model.NextSeason)))
-            {
-                <div class="alert alert-warning mt-3 mb-0">
-                    Saison-Konfiguration unvollständig:
-                    @if (string.IsNullOrWhiteSpace(Model.CurrentSeason)) { <text>aktuelle Saison fehlt; </text> }
-                    @if (string.IsNullOrWhiteSpace(Model.NextSeason)) { <text>nächste Saison fehlt; </text> }
-                    <a href="/AdminApplications/LeagueSeasons/@Model.Id" class="alert-link">Saison-Verwaltung öffnen</a>.
-                </div>
-            }
-
-            <hr />
-
-            @if (!Model.IsArchived)
-            {
-                <form asp-action="ArchiveLeague" method="post" class="row g-2 align-items-end">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    <div class="col-md-8">
-                        <label class="form-label">Name in Ewiger Liste (Archivname)</label>
-                        <input class="form-control" name="archivedName" placeholder="z. B. ERC MAIN S10" value="@Model.Name" />
-                    </div>
-                    <div class="col-md-4 d-grid">
-                        <button class="btn btn-outline-warning" type="submit" onclick="return confirm('Liga als abgeschlossen markieren? Dabei wird auch der .xlsx Snapshot aktualisiert.');">Liga als abgeschlossen markieren</button>
-                    </div>
-                </form>
-            }
-            else
-            {
-                <div class="alert alert-warning d-flex justify-content-between align-items-center mb-0">
-                    <div>
-                        Diese Liga ist abgeschlossen und erscheint mit <strong>@(Model.ArchivedName ?? Model.Name)</strong> in der Ewigen Liste.
-                        @if (Model.ArchivedAt.HasValue)
-                        {
-                            <span class="text-muted">(seit @Model.ArchivedAt.Value.ToString("dd.MM.yyyy"))</span>
-                        }
-                    </div>
-                    <form asp-action="UnarchiveLeague" method="post" class="ms-3">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@Model.Id" />
-                        <button class="btn btn-sm btn-outline-secondary" type="submit">Wieder aktiv setzen</button>
-                    </form>
-                </div>
-            }
-
-            <hr />
-
-            <details class="mb-0">
-                <summary class="fw-semibold text-success-emphasis" style="cursor:pointer;user-select:none;">
-                    🆕 Neue Saison starten / Liga duplizieren
-                </summary>
-                <div class="mt-3">
-                    <p class="small text-muted mb-2">
-                        Erstellt eine <strong>neue Liga</strong> mit dem kompletten Fahrer-Roster dieser Liga
-                        (Name, Nummer, Team, Reserve-Status). <strong>Punkte, Siege und Rennen werden zurückgesetzt</strong> —
-                        ideal für den Start einer neuen Saison. Optional kannst du die aktuelle Liga dabei abschließen (Archiv + .xlsx-Snapshot).
-                    </p>
-                    <form asp-action="CloneLeague" method="post" class="row g-2 align-items-end"
-                          onsubmit="return confirm('Neue Liga mit dem Roster dieser Liga erstellen?');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="sourceId" value="@Model.Id" />
-                        <div class="col-md-5">
-                            <label class="form-label">Name der neuen Liga/Saison</label>
-                            <input class="form-control" name="newName" placeholder="z. B. @Model.Name S+1" required />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Neue ID <span class="text-muted small">(optional)</span></label>
-                            <input class="form-control" name="newId" placeholder="automatisch aus Name" maxlength="64" pattern="[^\s]*" title="Keine Leerzeichen" />
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end pb-2">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="archiveSource" value="true" id="cloneArchiveSource" />
-                                <label class="form-check-label small" for="cloneArchiveSource">Alte Liga archivieren</label>
-                            </div>
-                        </div>
-                        <div class="col-md-2 d-grid">
-                            <button class="btn btn-success" type="submit">Saison erstellen</button>
-                        </div>
-                    </form>
-                </div>
-            </details>
-
-            <hr />
-
-            <details class="mb-0">
-                <summary class="fw-semibold text-warning-emphasis" style="cursor:pointer;user-select:none;">
-                    ⚠️ Liga-ID umbenennen
-                </summary>
-                <div class="mt-3">
-                    <p class="small text-muted mb-2">
-                        Die ID ist der interne Schlüssel dieser Liga (<code>@Model.Id</code>). Eine Änderung aktualisiert automatisch
-                        alle verknüpften Datensätze (Standings, Rennen, Bewerbungen, Strafen, Verlauf …).
-                        Die Aktion läuft in einer Transaktion — entweder alles oder nichts.
-                    </p>
-                    <form asp-action="RenameLeagueId" method="post" class="row g-2 align-items-end"
-                          onsubmit="return confirm('Liga-ID wirklich von \'@Model.Id\' umbenennen? Alle verknüpften Daten werden mitgezogen.');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="oldId" value="@Model.Id" />
-                        <div class="col-md-4">
-                            <label class="form-label">Aktuelle ID</label>
-                            <input class="form-control" value="@Model.Id" disabled />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label">Neue ID <span class="text-muted small">(max. 64 Zeichen, keine Leerzeichen)</span></label>
-                            <input class="form-control" name="newId" required maxlength="64" pattern="[^\s]+" title="Keine Leerzeichen erlaubt" />
-                        </div>
-                        <div class="col-md-4 d-grid">
-                            <button class="btn btn-warning" type="submit">ID umbenennen</button>
-                        </div>
-                    </form>
-                </div>
-            </details>
-
-            <hr />
-
-            <div class="d-flex flex-column gap-2">
-                <div class="small text-muted">Reset / Saison-Neustart: Entfernt alle Fahrer, Rennen, Events, Strafen und Undo-Einträge dieser Liga. Funktioniert auch bei abgeschlossener Liga.</div>
-                <form asp-action="ClearLeagueData" method="post" class="d-inline"
-                      onsubmit="return confirm('Diese Liga wirklich vollständig leeren? Alle aktuellen Liga-Daten werden entfernt. Bei abgeschlossener Liga wird vorher ein .xlsx Snapshot aktualisiert.');">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    <button class="btn btn-outline-danger" type="submit">Liga vollständig leeren</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    @* === Formulare außerhalb der Tabellen, per form="..." referenziert === *@
-
-    <div class="card mb-4 shadow-sm league-page-surface league-page-surface--standings" id="standings">
-        <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
-            <strong>2 · Fahrer eintragen</strong>
-            <div class="d-flex gap-2 flex-wrap">
+    @* ===================== TAB: FAHRER ===================== *@
+    <section data-league-pane="fahrer" id="pane-fahrer" role="tabpanel">
+        <div class="card mb-4 shadow-sm league-page-surface league-page-surface--standings" id="standings">
+            <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                <strong>Fahrer eintragen</strong>
                 <form asp-controller="AdminLeague" asp-action="ResortStandings" method="post" class="d-inline"
                       onsubmit="return confirm('Positionen nach aktuellen Punkten neu nummerieren? (Punkte selbst bleiben unverändert)');">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="leagueId" value="@Model.Id" />
                     <button class="btn btn-sm btn-outline-info" type="submit" title="Reihenfolge rein nach Punkten/Siegen — ohne Renn-Neuberechnung">
-                        <i class="bi bi-sort-numeric-down me-1"></i>Nach Punkten neu nummerieren
+                        <i class="bi bi-sort-numeric-down me-1"></i>Nach Punkten nummerieren
                     </button>
                 </form>
             </div>
-        </div>
-        <div class="card-body border-bottom py-2">
-            <p class="small text-muted mb-0">
-                Trage jeden Fahrer einmal ein. Name, Startnummer und ob er Ersatzfahrer ist.
-                @if (isTeamLeague)
-                {
-                    <text>Das Team legst du im Schritt „Teams bilden" fest.</text>
-                }
-                else
-                {
-                    <text>Das Team wählst du direkt aus.</text>
-                }
-            </p>
-        </div>
-        <div class="card-body p-0">
-            <form asp-controller="AdminLeague" asp-action="SaveAllStandings" method="post" id="standings-form">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="leagueId" value="@Model.Id" />
-                @* Karte „Neuen Fahrer hinzufügen" (rowId=0) steht aus Lesbarkeit oben. Alle
-                   Felder der Zeile stehen vor den bestehenden Zeilen im selben Formular,
-                   damit die Arrays rowId, driver team usw. indexgleich bleiben. *@
-                <div class="p-3 border-bottom">
-                    <div class="adm-panel">
-                        <div class="adm-panel__head">
-                            <span class="adm-panel__head-title"><i class="bi bi-person-plus me-2"></i>Neuen Fahrer hinzufügen</span>
-                        </div>
-                        <div class="adm-panel__body">
-                            <input type="hidden" name="rowId" value="0" />
-                            <input type="hidden" name="pointsAdjustment" value="0" />
-                            <div class="row g-2 align-items-end">
-                                <div class="@(isTeamLeague ? "col-md-4" : "col-md-3")">
-                                    <label class="form-label" for="new-driver-name">Name</label>
-                                    <input class="form-control js-driver-input" id="new-driver-name" name="driver" autocomplete="off" list="driver-suggestions" />
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label" for="new-driver-number">Startnummer (freiwillig)</label>
-                                    <input class="form-control" id="new-driver-number" type="number" min="0" max="999" name="driverNumber" />
-                                </div>
-                                @if (isTeamLeague)
-                                {
-                                    <input type="hidden" name="team" value="" />
-                                }
-                                else
-                                {
-                                    <div class="col-md-3">
-                                        <label class="form-label" for="new-driver-team">Team</label>
-                                        <select class="form-select" id="new-driver-team" name="team">
-                                            <option value="">-- Team wählen --</option>
-                                            @foreach (var t in F1TeamsHelper.Teams)
+            <div class="card-body border-bottom py-2">
+                <p class="small text-muted mb-0">
+                    Trage jeden Fahrer einmal ein. Klicke auf einen Fahrer, um ihn zu bearbeiten.
+                    @if (isTeamLeague)
+                    {
+                        <text>Das Team legst du im Schritt „Teams bilden" fest.</text>
+                    }
+                    else
+                    {
+                        <text>Das Team wählst du direkt aus.</text>
+                    }
+                </p>
+            </div>
+            <div class="card-body p-0">
+                <form asp-controller="AdminLeague" asp-action="SaveAllStandings" method="post" id="standings-form">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="leagueId" value="@Model.Id" />
+
+                    <div class="p-3 border-bottom">
+                        <div class="adm-panel">
+                            <div class="adm-panel__head">
+                                <span class="adm-panel__head-title"><i class="bi bi-person-plus me-2"></i>Neuen Fahrer hinzufügen</span>
+                            </div>
+                            <div class="adm-panel__body">
+                                <input type="hidden" name="rowId" value="0" />
+                                <input type="hidden" name="pointsAdjustment" value="0" />
+                                <div class="row g-2 align-items-end">
+                                    <div class="@(isTeamLeague ? "col-md-4" : "col-md-3")">
+                                        <label class="form-label" for="new-driver-name">Name</label>
+                                        <input class="form-control js-driver-input" id="new-driver-name" name="driver" autocomplete="off" list="driver-suggestions" />
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label" for="new-driver-number">Startnummer (freiwillig)</label>
+                                        <input class="form-control" id="new-driver-number" type="number" min="0" max="999" name="driverNumber" />
+                                    </div>
+                                    @if (isTeamLeague)
+                                    {
+                                        <input type="hidden" name="team" value="" />
+                                    }
+                                    else
+                                    {
+                                        <div class="col-md-3">
+                                            <label class="form-label" for="new-driver-team">Team</label>
+                                            <select class="form-select" id="new-driver-team" name="team">
+                                                <option value="">-- Team wählen --</option>
+                                                @foreach (var t in F1TeamsHelper.Teams)
+                                                {
+                                                    <option value="@t.Name">@t.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    }
+                                    <div class="col-md-2">
+                                        <label class="form-label" for="new-driver-reserve">Ersatzfahrer?</label>
+                                        <select class="form-select js-reserve-toggle" id="new-driver-reserve" name="isReserveDriver" data-target="reserve-for-new">
+                                            <option value="false" selected="selected">Nein</option>
+                                            <option value="true">Ja</option>
+                                        </select>
+                                    </div>
+                                    <div class="@(isTeamLeague ? "col-md-4" : "col-md-2")">
+                                        <label class="form-label" for="reserve-for-new">Ersatz für (nur bei Ja)</label>
+                                        <input type="hidden" name="reserveForDriver" value="" data-reserve-fallback-for="reserve-for-new" />
+                                        <select class="form-select" id="reserve-for-new" name="reserveForDriver" disabled>
+                                            <option value="">-- Hauptfahrer wählen --</option>
+                                            @foreach (var mainDriver in mainDriverOptions)
                                             {
-                                                <option value="@t.Name">@t.Name</option>
+                                                <option value="@mainDriver">@mainDriver</option>
                                             }
                                         </select>
                                     </div>
-                                }
-                                <div class="col-md-2">
-                                    <label class="form-label" for="new-driver-reserve">Ersatzfahrer?</label>
-                                    <select class="form-select js-reserve-toggle" id="new-driver-reserve" name="isReserveDriver" data-target="reserve-for-new">
-                                        <option value="false" selected="selected">Nein</option>
-                                        <option value="true">Ja</option>
-                                    </select>
-                                </div>
-                                <div class="@(isTeamLeague ? "col-md-4" : "col-md-2")">
-                                    <label class="form-label" for="reserve-for-new">Ersatz für (nur bei Ja)</label>
-                                    @* Disabled selects werden nicht gepostet — der Hidden-Fallback hält die
-                                       reserveForDriver-Arrays indexgleich zu driver[]/rowId[]. *@
-                                    <input type="hidden" name="reserveForDriver" value="" data-reserve-fallback-for="reserve-for-new" />
-                                    <select class="form-select" id="reserve-for-new" name="reserveForDriver" disabled>
-                                        <option value="">-- Hauptfahrer wählen --</option>
-                                        @foreach (var mainDriver in mainDriverOptions)
-                                        {
-                                            <option value="@mainDriver">@mainDriver</option>
-                                        }
-                                    </select>
                                 </div>
                             </div>
                         </div>
                     </div>
+
+                    @foreach (var group in standingsGroups)
+                    {
+                        if (group.Rows.Count == 0) continue;
+                        <div class="px-3 pt-3 small text-muted fw-semibold @(group.Label == "Ersatzfahrer" ? "border-top" : "")">@group.Label <span class="league-page-group-row__count">@group.Rows.Count</span></div>
+                        <div class="league-driver-list">
+                            @foreach (var s in group.Rows)
+                            {
+                                var rfId = $"reserve-for-{s.RowId}";
+                                var teamDisplay = s.TeamId.HasValue && teamNameById.TryGetValue(s.TeamId.Value, out var tn) ? tn : "–";
+                                var roleLabel = s.IsReserveDriver ? "Ersatz" : "Stamm";
+                                var teamLabel = isTeamLeague ? teamDisplay : (string.IsNullOrWhiteSpace(s.Team) ? "–" : s.Team);
+                                <div class="league-driver-row border-bottom">
+                                    <details>
+                                        <summary class="d-flex align-items-center gap-2 py-2 px-3">
+                                            <span class="badge bg-secondary" title="Platz">#@s.Position</span>
+                                            <strong class="flex-grow-1">@s.Driver</strong>
+                                            <span class="small text-muted">Nr. @(s.DriverNumber?.ToString() ?? "–")</span>
+                                            <span class="small">@teamLabel</span>
+                                            <span class="badge @(s.IsReserveDriver ? "bg-secondary" : "bg-success")">@roleLabel</span>
+                                            <span class="fw-semibold" style="min-width:70px;text-align:right">@PointsFormatHelper.Format(s.Points) Pkt.</span>
+                                            <span class="btn btn-sm btn-outline-secondary">Bearbeiten</span>
+                                        </summary>
+                                        <div class="p-3 border-top">
+                                            <input type="hidden" name="rowId" value="@s.RowId" />
+                                            <div class="row g-2 align-items-end">
+                                                <div class="col-md-4">
+                                                    <label class="form-label" for="driver-name-@s.RowId">Name</label>
+                                                    <input class="form-control js-driver-input" id="driver-name-@s.RowId" name="driver" value="@s.Driver" autocomplete="off" list="driver-suggestions" />
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <label class="form-label" for="driver-number-@s.RowId">Startnummer</label>
+                                                    <input class="form-control" id="driver-number-@s.RowId" type="number" min="0" max="999" name="driverNumber" value="@s.DriverNumber" />
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label" for="driver-team-@s.RowId">Team</label>
+                                                    @if (isTeamLeague)
+                                                    {
+                                                        <input class="form-control" id="driver-team-@s.RowId" value="@teamDisplay" disabled />
+                                                    }
+                                                    else
+                                                    {
+                                                        <select class="form-select" id="driver-team-@s.RowId" name="team">
+                                                            <option value="">-- Team wählen --</option>
+                                                            @foreach (var t in F1TeamsHelper.Teams)
+                                                            {
+                                                                <option value="@t.Name" selected="@(t.Name == s.Team ? "selected" : null)">@t.Name</option>
+                                                            }
+                                                        </select>
+                                                    }
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label" for="driver-reserve-@s.RowId">Ersatzfahrer?</label>
+                                                    <select class="form-select js-reserve-toggle" id="driver-reserve-@s.RowId" name="isReserveDriver" data-target="@rfId">
+                                                        <option value="false" selected="@(!s.IsReserveDriver ? "selected" : null)">Nein</option>
+                                                        <option value="true" selected="@(s.IsReserveDriver ? "selected" : null)">Ja</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label" for="@rfId">Ersatz für (nur bei Ja)</label>
+                                                    <input type="hidden" name="reserveForDriver" value="@(s.ReserveForDriver ?? string.Empty)" data-reserve-fallback-for="@rfId" disabled="@(s.IsReserveDriver ? "disabled" : null)" />
+                                                    <select class="form-select" id="@rfId" name="reserveForDriver" disabled="@(!s.IsReserveDriver ? "disabled" : null)">
+                                                        <option value="">-- Hauptfahrer wählen --</option>
+                                                        @foreach (var mainDriver in mainDriverOptions)
+                                                        {
+                                                            <option value="@mainDriver" selected="@(string.Equals(mainDriver, s.ReserveForDriver, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@mainDriver</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <label class="form-label" for="driver-extra-@s.RowId">Extra-Punkte (±)</label>
+                                                    <input class="form-control" id="driver-extra-@s.RowId" type="number" step="0.01" name="pointsAdjustment" value="@PointsFormatHelper.FormatForInput(s.PointsAdjustment)" title="+/- Punkte" />
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="form-check mt-3">
+                                                        <input class="form-check-input" type="checkbox" name="deleteRowIds" value="@s.RowId" id="driver-delete-@s.RowId" title="Fahrer entfernen" />
+                                                        <label class="form-check-label" for="driver-delete-@s.RowId">Diesen Fahrer entfernen</label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <p class="small text-muted mb-0 mt-2">@s.Wins Siege · Position und Punkte werden automatisch aus den Rennen berechnet.</p>
+                                        </div>
+                                    </details>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="p-3 d-flex justify-content-between align-items-center gap-2 flex-wrap border-top">
+                        <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Punkte und Siege kommen automatisch aus den Rennen. Einen Fahrer umzubenennen wirkt überall (Fahrerkarte, Ergebnisse, alle Ligen).</span>
+                        <button class="btn btn-primary" type="submit"
+                                onclick="return confirm('Alle Änderungen an der Fahrerliste speichern? Markierte Zeilen werden gelöscht.');">
+                            <i class="bi bi-floppy-fill me-1"></i>Fahrer speichern
+                        </button>
+                    </div>
+                </form>
+                <div class="p-3 border-top">
+                    <details>
+                        <summary>Mehrere Fahrer auf einmal eintragen</summary>
+                        <form asp-controller="AdminLeague" asp-action="BulkAddStandings" method="post" class="mt-3">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="leagueId" value="@Model.Id" />
+                            <p class="small text-muted mb-2">
+                                Ein Fahrer pro Zeile. Optional Nummer und Team mit Semikolon trennen:
+                                <code>Name; Nr; Team</code> — z. B. <code>Max Müller; 33; Red Bull Racing</code>.
+                                Bereits vorhandene Namen und vergebene Nummern werden übersprungen. Punkte starten bei 0.
+                                @if (isTeamLeague)
+                                {
+                                    <text>Das Team wird danach im Schritt „Teams bilden" zugeordnet.</text>
+                                }
+                            </p>
+                            <label class="form-label" for="bulkStandings">Fahrerliste</label>
+                            <textarea class="form-control mb-2" id="bulkStandings" name="bulk" rows="5" placeholder="Max Müller; 33; Red Bull Racing&#10;Lena Schmidt; 16; Ferrari&#10;Tom Becker"></textarea>
+                            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Fahrer importieren</button>
+                        </form>
+                    </details>
                 </div>
-                @if (Model.Standings.Count > 0)
+            </div>
+        </div>
+    </section>
+
+    @* ===================== TAB: RENNEN ===================== *@
+    <section data-league-pane="rennen" id="pane-rennen" role="tabpanel" hidden>
+        <div class="card mb-4 shadow-sm league-page-surface">
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                <strong>Rennen</strong>
+                <a class="btn btn-sm btn-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">
+                    <i class="bi bi-plus-lg me-1"></i>Renn-Ergebnis eintragen
+                </a>
+            </div>
+            <div class="card-body p-0">
+                @if (Model.Races.Count == 0)
                 {
-                <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0 league-page-standings-table">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width:56px" title="Automatisch aus Punkten">#</th>
-                            <th>Fahrer</th>
-                            <th style="width:90px">Nr.</th>
-                            <th>Team</th>
-                            <th style="width:110px">Ersatz?</th>
-                            <th>Ersatz für</th>
-                            <th style="width:64px" class="text-center" title="Aus Rennen">Siege</th>
-                            <th style="width:64px" class="text-center" title="Aus Rennen + Extra-Punkte">Punkte</th>
-                            <th style="width:130px" title="Manueller Bonus/Malus, bleibt bei Neuberechnung erhalten">Extra-Punkte (±)</th>
-                            <th style="width:64px" class="text-center">Löschen</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var group in standingsGroups)
-                        {
-                            if (group.Rows.Count == 0) continue;
-                            <tr class="league-page-group-row">
-                                <td colspan="10">
-                                    @group.Label <span class="league-page-group-row__count">@group.Rows.Count</span>
-                                </td>
-                            </tr>
-                            foreach (var s in group.Rows)
-                            {
-                            var rfId = $"reserve-for-{s.RowId}";
-                            var teamDisplay = s.TeamId.HasValue && teamNameById.TryGetValue(s.TeamId.Value, out var tn) ? tn : "–";
-                            <tr>
-                                <td class="text-muted fw-semibold">@s.Position<input type="hidden" name="rowId" value="@s.RowId" /></td>
-                                <td><input class="form-control form-control-sm js-driver-input" name="driver" value="@s.Driver" autocomplete="off" list="driver-suggestions" /></td>
-                                <td><input class="form-control form-control-sm" type="number" min="0" max="999" name="driverNumber" value="@s.DriverNumber" /></td>
-                                <td>
-                                    @if (isTeamLeague)
-                                    {
-                                        <span>@teamDisplay</span>
-                                    }
-                                    else
-                                    {
-                                        <select class="form-select form-select-sm" name="team">
-                                            <option value="">-- Team wählen --</option>
-                                            @foreach (var t in F1TeamsHelper.Teams)
-                                            {
-                                                <option value="@t.Name" selected="@(t.Name == s.Team ? "selected" : null)">@t.Name</option>
-                                            }
-                                        </select>
-                                    }
-                                </td>
-                                <td>
-                                    <select class="form-select form-select-sm js-reserve-toggle" name="isReserveDriver" data-target="@rfId">
-                                        <option value="false" selected="@(!s.IsReserveDriver ? "selected" : null)">Nein</option>
-                                        <option value="true" selected="@(s.IsReserveDriver ? "selected" : null)">Ja</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <input type="hidden" name="reserveForDriver" value="@(s.ReserveForDriver ?? string.Empty)" data-reserve-fallback-for="@rfId" disabled="@(s.IsReserveDriver ? "disabled" : null)" />
-                                    <select class="form-select form-select-sm" id="@rfId" name="reserveForDriver" disabled="@(!s.IsReserveDriver ? "disabled" : null)">
-                                        <option value="">-- Hauptfahrer wählen --</option>
-                                        @foreach (var mainDriver in mainDriverOptions)
-                                        {
-                                            <option value="@mainDriver" selected="@(string.Equals(mainDriver, s.ReserveForDriver, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@mainDriver</option>
-                                        }
-                                    </select>
-                                </td>
-                                <td class="text-center fw-semibold">@s.Wins</td>
-                                <td class="text-center fw-semibold">@PointsFormatHelper.Format(s.Points)</td>
-                                <td><input class="form-control form-control-sm" type="number" step="0.01" name="pointsAdjustment" value="@PointsFormatHelper.FormatForInput(s.PointsAdjustment)" title="+/- Punkte" /></td>
-                                <td class="text-center"><input class="form-check-input" type="checkbox" name="deleteRowIds" value="@s.RowId" title="Fahrer entfernen" aria-label="Fahrer entfernen" /></td>
-                            </tr>
-                            }
-                        }
-                    </tbody>
-                </table>
-                </div>
+                    <div class="p-4 text-center">
+                        <p class="text-muted mb-2">Noch keine Rennen eingetragen.</p>
+                        <a class="btn btn-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">Erstes Rennen eintragen</a>
+                    </div>
                 }
-                <div class="p-3 d-flex justify-content-between align-items-center gap-2 flex-wrap border-top">
-                    <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Position, Siege und Punkte werden automatisch aus den Rennen (+ Extra-Punkte) berechnet. Zum Entfernen das Häkchen bei „Fahrer entfernen" setzen. Einen Fahrer umzubenennen wirkt systemweit (Fahrerkarte, Ergebnisse, alle Ligen).</span>
-                    <button class="btn btn-primary" type="submit"
-                            onclick="return confirm('Alle Änderungen an der Fahrerliste speichern? Markierte Zeilen werden gelöscht.');">
-                        <i class="bi bi-floppy-fill me-1"></i>Fahrer speichern
-                    </button>
+                else
+                {
+                    <div class="league-race-list">
+                        @foreach (var r in Model.Races.OrderByDescending(r => r.Date).ThenByDescending(r => r.RowId))
+                        {
+                            var reserveAssignments = r.ReserveAssignments
+                                .Where(x => !string.IsNullOrWhiteSpace(x.ReserveDriver) && !string.IsNullOrWhiteSpace(x.MainDriver))
+                                .OrderBy(x => x.ReserveDriver)
+                                .ToList();
+                            var guestAssignments = (r.GuestAssignments ?? new List<Erdi_ERC.Models.RaceGuestAssignment>())
+                                .Where(g => !string.IsNullOrWhiteSpace(g.GuestDriver)
+                                            && !string.IsNullOrWhiteSpace(g.MainDriver)
+                                            && g.MainDriver != Erdi_ERC.Services.StatsService.GuestSentinelNoMain)
+                                .ToList();
+                            <div class="d-flex flex-wrap align-items-center gap-3 p-3 border-bottom">
+                                <div style="min-width:140px">
+                                    <div class="fw-semibold">@r.Track</div>
+                                    <div class="small text-muted">@r.Date.ToString("dd.MM.yyyy HH:mm")</div>
+                                </div>
+                                <div class="flex-grow-1 small">
+                                    <span class="me-3"><i class="bi bi-trophy me-1"></i>Sieger: <strong>@(string.IsNullOrWhiteSpace(r.Winner) ? "—" : r.Winner)</strong></span>
+                                    @if (r.PointsPercent < RacePointsFactor.Full)
+                                    {
+                                        <span class="badge text-bg-warning text-dark me-2">@r.PointsPercent % Punkte (Abbruch)</span>
+                                    }
+                                    @foreach (var assignment in reserveAssignments)
+                                    {
+                                        <span class="badge bg-secondary me-1">@assignment.ReserveDriver fährt für @assignment.MainDriver</span>
+                                    }
+                                    @foreach (var ga in guestAssignments)
+                                    {
+                                        <span class="badge text-bg-warning text-dark me-1">Gast @ga.GuestDriver fährt für @ga.MainDriver</span>
+                                    }
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <a class="btn btn-sm btn-outline-primary" asp-controller="AdminLeague" asp-action="EditRace" asp-route-rowId="@r.RowId">
+                                        <i class="bi bi-pencil-square me-1"></i>Bearbeiten
+                                    </a>
+                                    <form asp-controller="AdminLeague" asp-action="DeleteRace" method="post" class="d-inline"
+                                          onsubmit="return confirm('Rennen löschen? Du kannst es danach über „Gelöschte Rennen wiederherstellen\" zurückholen.');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="rowId" value="@r.RowId" />
+                                        <button class="btn btn-sm btn-outline-danger" type="submit">
+                                            <i class="bi bi-trash me-1"></i>Löschen
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="card-body border-top py-2 d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                <span class="small text-muted">Renntermine verwaltest du im Renn-Kalender.</span>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="AdminRaceCalendar" asp-action="Index">Renn-Kalender öffnen</a>
+            </div>
+        </div>
+
+        @if (recentRaceUndos.Count > 0)
+        {
+            <div class="card mb-4 shadow-sm league-page-surface">
+                <div class="card-body py-2">
+                    <details>
+                        <summary class="fw-semibold">Gelöschte Rennen wiederherstellen (@recentRaceUndos.Count)</summary>
+                        <div class="table-responsive mt-2">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Zeit</th>
+                                        <th>Rennen</th>
+                                        <th>Benutzer</th>
+                                        <th class="text-end">Aktion</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var undo in recentRaceUndos)
+                                    {
+                                        <tr>
+                                            <td>@undo.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                            <td>#@undo.OriginalRaceId</td>
+                                            <td>@undo.Actor</td>
+                                            <td class="text-end">
+                                                <form asp-controller="AdminLeague" asp-action="UndoDeleteRace" method="post" class="d-inline" onsubmit="return confirm('Gelöschtes Rennen wiederherstellen?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="undoId" value="@undo.Id" />
+                                                    <button class="btn btn-sm btn-outline-success" type="submit">Wiederherstellen</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
                 </div>
-            </form>
-            <div class="p-3 border-top">
+            </div>
+        }
+    </section>
+
+    @* ===================== TAB: EINSTELLUNGEN ===================== *@
+    <section data-league-pane="einstellungen" id="pane-einstellungen" role="tabpanel" hidden>
+        <div class="card mb-4 shadow-sm league-page-surface" id="liga-details">
+            <div class="card-header"><strong>Name und Saison</strong></div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">Name und Saison gelten für die ganze Liga. Alles andere ist freiwillig.</p>
+                <form asp-controller="AdminLeagueManagement" asp-action="UpdateLeague" method="post" class="row g-2" id="updateLeagueForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <div class="col-md-4">
+                        <label class="form-label" for="leagueName">Name der Liga</label>
+                        <input class="form-control" id="leagueName" name="name" value="@Model.Name" required />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label" for="leagueDescription">Beschreibung (erscheint auf der öffentlichen Seite)</label>
+                        <textarea class="form-control" id="leagueDescription" name="description" rows="2">@Model.Description</textarea>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="leagueCurrentSeason">Saison (z. B. 2027) — leer lassen = alle Rennen zählen</label>
+                        <input class="form-control" id="leagueCurrentSeason" type="text" name="currentSeason" value="@Model.CurrentSeason" maxlength="32" placeholder="z. B. 2027" />
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="acceptsApplications" value="true" id="leagueAcceptsApplications" @(Model.AcceptsApplications ? "checked" : "") />
+                            <label class="form-check-label" for="leagueAcceptsApplications">Bewerbungen offen — die Liga erscheint im Bewerbungsformular</label>
+                        </div>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" type="submit">Speichern</button>
+                    </div>
+                    <details class="mb-3">
+                        <summary>Erweitert (nur bei Bedarf)</summary>
+                        <div class="row g-2 mt-2">
+                            <div class="col-md-3">
+                                <label class="form-label" for="leagueSortOrder">Anzeige-Reihenfolge — kleinere Zahl steht weiter oben</label>
+                                <input class="form-control" id="leagueSortOrder" type="number" name="sortOrder" value="@Model.SortOrder" min="0" max="9999" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="leagueCapacity">Maximale Stammfahrer — leer = unbegrenzt</label>
+                                <input class="form-control" id="leagueCapacity" type="number" name="capacity" value="@(Model.Capacity)" min="0" max="999" placeholder="∞" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="leagueDropWorst">Schlechteste Ergebnisse streichen — 0 = keines streichen</label>
+                                <input class="form-control" id="leagueDropWorst" type="number" name="dropWorstResults" value="@(Model.DropWorstResults)" min="0" max="99" placeholder="0" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="leagueNextSeason">Saison für Vorausbewerbungen</label>
+                                <input class="form-control" id="leagueNextSeason" type="text" name="nextSeason" value="@Model.NextSeason" maxlength="32" placeholder="z. B. 2027" />
+                            </div>
+                            <div class="col-md-6 d-flex align-items-end">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="countsTowardOverall" value="true" id="leagueCountsOverall" @(Model.CountsTowardOverall ? "checked" : "") />
+                                    <input type="hidden" name="countsTowardOverall" value="false" />
+                                    <label class="form-check-label" for="leagueCountsOverall">Zählt in der Gesamtwertung — nur für Ligen ohne Teams</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-end">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="applicationsOpenForNextSeason" value="true" id="leagueApplicationsOpenForNextSeason" @(Model.ApplicationsOpenForNextSeason ? "checked" : "") />
+                                    <label class="form-check-label" for="leagueApplicationsOpenForNextSeason">Vorausbewerbungen erlauben — nur wenn eine nächste Saison eingetragen ist</label>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </form>
+
+                @if (string.IsNullOrWhiteSpace(Model.CurrentSeason) || (Model.ApplicationsOpenForNextSeason && string.IsNullOrWhiteSpace(Model.NextSeason)))
+                {
+                    <div class="alert alert-warning mt-3 mb-0">
+                        Saison-Konfiguration unvollständig:
+                        @if (string.IsNullOrWhiteSpace(Model.CurrentSeason)) { <text>aktuelle Saison fehlt; </text> }
+                        @if (string.IsNullOrWhiteSpace(Model.NextSeason)) { <text>nächste Saison fehlt; </text> }
+                        <a href="/AdminApplications/LeagueSeasons/@Model.Id" class="alert-link">Saison-Verwaltung öffnen</a>.
+                    </div>
+                }
+
+                <hr />
+
                 <details>
-                    <summary>Mehrere Fahrer auf einmal eintragen</summary>
-                    <form asp-controller="AdminLeague" asp-action="BulkAddStandings" method="post" class="mt-3">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="leagueId" value="@Model.Id" />
+                    <summary class="fw-semibold">Mehr Aktionen</summary>
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <a class="btn btn-outline-secondary btn-sm" asp-controller="Admin" asp-action="Index">← Zurück zum Dashboard</a>
+                        <a class="btn btn-success btn-sm" asp-controller="AdminApplications" asp-action="ManualRegister" asp-route-leagueId="@Model.Id">
+                            <i class="bi bi-person-plus me-1"></i>Fahrer manuell registrieren
+                        </a>
+                        <a class="btn btn-outline-primary btn-sm" asp-controller="AdminLeague" asp-action="Transfers">
+                            <i class="bi bi-arrow-left-right me-1"></i>Fahrer-Transfer
+                        </a>
+                        <a class="btn btn-outline-primary btn-sm" asp-controller="AdminRaceCalendar" asp-action="Index">Renn-Kalender verwalten</a>
+                        <form asp-controller="AdminLeague" asp-action="ValidateReserveData" method="post" class="d-inline" onsubmit="return confirm('Reservefahrer-Daten dieser Liga prüfen?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="leagueId" value="@Model.Id" />
+                            <button class="btn btn-outline-info btn-sm" type="submit">Reserve-Daten prüfen</button>
+                        </form>
+                        <form asp-action="RebuildLeagueStats" method="post" class="d-inline" onsubmit="return confirm('Stats für diese Liga neu berechnen?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button class="btn btn-outline-warning btn-sm" type="submit">Stats neu berechnen</button>
+                        </form>
+                    </div>
+                </details>
+
+                <hr />
+
+                <details class="mb-2">
+                    <summary class="fw-semibold">Neue Saison starten / Liga duplizieren</summary>
+                    <div class="mt-3">
                         <p class="small text-muted mb-2">
-                            Ein Fahrer pro Zeile. Optional Nummer und Team mit Semikolon trennen:
-                            <code>Name; Nr; Team</code> — z. B. <code>Max Müller; 33; Red Bull Racing</code>.
-                            Bereits vorhandene Namen und vergebene Nummern werden übersprungen. Punkte starten bei 0.
-                            @if (isTeamLeague)
-                            {
-                                <text>Das Team wird danach im Schritt „Teams bilden" zugeordnet.</text>
-                            }
+                            Erstellt eine <strong>neue Liga</strong> mit dem kompletten Fahrer-Roster und den Teams dieser Liga.
+                            <strong>Punkte, Siege und Rennen werden zurückgesetzt</strong> — ideal für den Start einer neuen Saison.
                         </p>
-                        <label class="form-label" for="bulkStandings">Fahrerliste</label>
-                        <textarea class="form-control mb-2" id="bulkStandings" name="bulk" rows="6" placeholder="Max Müller; 33; Red Bull Racing&#10;Lena Schmidt; 16; Ferrari&#10;Tom Becker"></textarea>
-                        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Fahrer importieren</button>
-                    </form>
+                        <form asp-action="CloneLeague" method="post" class="row g-2 align-items-end"
+                              onsubmit="return confirm('Neue Liga mit dem Roster dieser Liga erstellen?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="sourceId" value="@Model.Id" />
+                            <div class="col-md-5">
+                                <label class="form-label">Name der neuen Liga/Saison</label>
+                                <input class="form-control" name="newName" placeholder="z. B. @Model.Name S+1" required />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Neue ID <span class="text-muted small">(optional)</span></label>
+                                <input class="form-control" name="newId" placeholder="automatisch aus Name" maxlength="64" pattern="[^\s]*" title="Keine Leerzeichen" />
+                            </div>
+                            <div class="col-md-2 d-flex align-items-end pb-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="archiveSource" value="true" id="cloneArchiveSource" />
+                                    <label class="form-check-label small" for="cloneArchiveSource">Alte Liga archivieren</label>
+                                </div>
+                            </div>
+                            <div class="col-md-2 d-grid">
+                                <button class="btn btn-success" type="submit">Saison erstellen</button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+
+                <details class="mb-2">
+                    <summary class="fw-semibold">Liga-ID umbenennen</summary>
+                    <div class="mt-3">
+                        <p class="small text-muted mb-2">
+                            Die ID ist der interne Schlüssel dieser Liga (<code>@Model.Id</code>). Eine Änderung aktualisiert automatisch
+                            alle verknüpften Datensätze.
+                        </p>
+                        <form asp-action="RenameLeagueId" method="post" class="row g-2 align-items-end"
+                              onsubmit="return confirm('Liga-ID wirklich von \'@Model.Id\' umbenennen? Alle verknüpften Daten werden mitgezogen.');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="oldId" value="@Model.Id" />
+                            <div class="col-md-4">
+                                <label class="form-label">Aktuelle ID</label>
+                                <input class="form-control" value="@Model.Id" disabled />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Neue ID <span class="text-muted small">(max. 64 Zeichen, keine Leerzeichen)</span></label>
+                                <input class="form-control" name="newId" required maxlength="64" pattern="[^\s]+" title="Keine Leerzeichen erlaubt" />
+                            </div>
+                            <div class="col-md-4 d-grid">
+                                <button class="btn btn-warning" type="submit">ID umbenennen</button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+
+                <hr />
+
+                @if (!Model.IsArchived)
+                {
+                    <details class="mb-2">
+                        <summary class="fw-semibold">Liga abschließen (archivieren)</summary>
+                        <form asp-action="ArchiveLeague" method="post" class="row g-2 align-items-end mt-3">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <div class="col-md-8">
+                                <label class="form-label">Name in Ewiger Liste (Archivname)</label>
+                                <input class="form-control" name="archivedName" placeholder="z. B. ERC MAIN S10" value="@Model.Name" />
+                            </div>
+                            <div class="col-md-4 d-grid">
+                                <button class="btn btn-outline-warning" type="submit" onclick="return confirm('Liga als abgeschlossen markieren? Dabei wird auch der .xlsx Snapshot aktualisiert.');">Liga abschließen</button>
+                            </div>
+                        </form>
+                    </details>
+                }
+                else
+                {
+                    <div class="alert alert-warning d-flex justify-content-between align-items-center mb-2">
+                        <div>
+                            Diese Liga ist abgeschlossen und erscheint mit <strong>@(Model.ArchivedName ?? Model.Name)</strong> in der Ewigen Liste.
+                            @if (Model.ArchivedAt.HasValue)
+                            {
+                                <span class="text-muted">(seit @Model.ArchivedAt.Value.ToString("dd.MM.yyyy"))</span>
+                            }
+                        </div>
+                        <form asp-action="UnarchiveLeague" method="post" class="ms-3">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Wieder aktiv setzen</button>
+                        </form>
+                    </div>
+                }
+
+                <details>
+                    <summary class="fw-semibold text-danger">Liga vollständig leeren</summary>
+                    <div class="mt-3">
+                        <p class="small text-muted mb-2">Entfernt alle Fahrer, Teams, Rennen, Events, Strafen und Undo-Einträge dieser Liga. Funktioniert auch bei abgeschlossener Liga.</p>
+                        <form asp-action="ClearLeagueData" method="post" class="d-inline"
+                              onsubmit="return confirm('Diese Liga wirklich vollständig leeren? Alle aktuellen Liga-Daten werden entfernt.');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button class="btn btn-outline-danger" type="submit">Liga vollständig leeren</button>
+                        </form>
+                    </div>
                 </details>
             </div>
         </div>
-    </div>
+    </section>
+</div>
 
-    @section Scripts {
-        <datalist id="driver-suggestions"></datalist>
-        <script>
-            (() => {
-                const toggles = Array.from(document.querySelectorAll('.js-reserve-toggle'));
-
-                const sync = (toggle) => {
-                    const targetId = toggle.getAttribute('data-target');
-                    if (!targetId) return;
-                    const target = document.getElementById(targetId);
-                    if (!target) return;
-
-                    const isReserve = (toggle.value || '').toLowerCase() === 'true';
-                    target.disabled = !isReserve;
-                    if (!isReserve) {
-                        target.value = '';
-                    }
-                    // Genau ein reserveForDriver-Wert pro Zeile posten (Reihenfolge bleibt indexgleich).
-                    const fallback = document.querySelector(`[data-reserve-fallback-for="${targetId}"]`);
-                    if (fallback) {
-                        fallback.disabled = isReserve;
-                        fallback.value = isReserve ? '' : target.value;
-                    }
-                };
-
-                for (const toggle of toggles) {
-                    toggle.addEventListener('change', () => sync(toggle));
-                    sync(toggle);
-                }
-
-                const datalist = document.getElementById('driver-suggestions');
-                let timer = null;
-                let lastQuery = '';
-                const cache = new Map();
-
-                async function loadSuggestions(q, input) {
-                    if (!datalist || q.length < 2 || q === lastQuery) return;
-                    lastQuery = q;
-                    let items;
-                    if (cache.has(q)) {
-                        items = cache.get(q);
-                    } else {
-                        try {
-                            const resp = await fetch(`/AdminLeague/DriverSuggestions?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' });
-                            if (!resp.ok) return;
-                            items = await resp.json();
-                            cache.set(q, items);
-                        } catch { return; }
-                    }
-                    datalist.innerHTML = '';
-                    const seen = new Set();
-                    for (const m of items) {
-                        const key = (m.gamerTag || '').toLowerCase();
-                        if (!key || seen.has(key)) continue;
-                        seen.add(key);
-                        const opt = document.createElement('option');
-                        opt.value = m.gamerTag;
-                        opt.label = `${m.platform} • ${m.discordName}`;
-                        datalist.appendChild(opt);
-                    }
-                    input.classList.toggle('is-valid', items.some(m => m.exact && m.gamerTag.toLowerCase() === q.toLowerCase()));
-                }
-
-                document.addEventListener('input', (ev) => {
-                    const t = ev.target;
-                    if (!(t instanceof HTMLInputElement) || !t.classList.contains('js-driver-input')) return;
-                    const val = (t.value || '').trim();
-                    clearTimeout(timer);
-                    timer = setTimeout(() => loadSuggestions(val, t), 200);
+@section Scripts {
+    <datalist id="driver-suggestions"></datalist>
+    <script>
+        (() => {
+            // Liga-Tabs (Fahrer / Rennen / Einstellungen)
+            const tabs = Array.from(document.querySelectorAll('[data-league-tab]'));
+            const panes = Array.from(document.querySelectorAll('[data-league-pane]'));
+            const showTab = (key) => {
+                tabs.forEach(t => {
+                    const active = t.getAttribute('data-league-tab') === key;
+                    t.classList.toggle('active', active);
+                    t.setAttribute('aria-selected', active ? 'true' : 'false');
                 });
-            })();
-        </script>
-    }
+                panes.forEach(p => { p.hidden = p.getAttribute('data-league-pane') !== key; });
+            };
+            tabs.forEach(t => t.addEventListener('click', () => showTab(t.getAttribute('data-league-tab'))));
+            const activateByHash = () => {
+                if (location.hash === '#standings') showTab('fahrer');
+                else if (location.hash === '#liga-details') showTab('einstellungen');
+                else if (location.hash === '#rennen') showTab('rennen');
+                const target = location.hash ? document.querySelector(location.hash) : null;
+                if (target) target.scrollIntoView({ block: 'start' });
+            };
+            activateByHash();
+            window.addEventListener('hashchange', activateByHash);
 
-    @* Races *@
-    @foreach (var r in Model.Races)
-    {
-        <form asp-controller="AdminLeague" asp-action="SaveRace" method="post" id="save-race-@r.RowId">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="rowId" value="@r.RowId" />
-            <input type="hidden" name="leagueId" value="@Model.Id" />
-        </form>
-        <form asp-controller="AdminLeague" asp-action="DeleteRace" method="post" id="del-race-@r.RowId">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="rowId" value="@r.RowId" />
-        </form>
-    }
+            const toggles = Array.from(document.querySelectorAll('.js-reserve-toggle'));
 
-    <div class="card mb-4 shadow-sm league-page-surface">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <strong>Rennen</strong>
-            <a class="btn btn-sm btn-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">Renn-Ergebnis eintragen</a>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th style="width:220px">Datum / Start</th>
-                        <th>Strecke</th>
-                        <th>Sieger</th>
-                        <th>Schnellste Runde</th>
-                        <th style="width:120px">Punkte</th>
-                        <th>Reserve-Einsätze</th>
-                        <th style="width:140px"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in Model.Races)
-                    {
-                        var f = $"save-race-{r.RowId}";
-                        var d = $"del-race-{r.RowId}";
-                        var reserveAssignments = r.ReserveAssignments
-                            .Where(x => !string.IsNullOrWhiteSpace(x.ReserveDriver) && !string.IsNullOrWhiteSpace(x.MainDriver))
-                            .OrderBy(x => x.ReserveDriver)
-                            .ToList();
-                        <tr>
-                            <td><input class="form-control form-control-sm" type="datetime-local" name="date" value="@r.Date.ToString("yyyy-MM-ddTHH:mm")" form="@f" required /></td>
-                            <td><input class="form-control form-control-sm" name="track" value="@r.Track" form="@f" required /></td>
-                            <td><input class="form-control form-control-sm" name="winner" value="@r.Winner" form="@f" /></td>
-                            <td><input class="form-control form-control-sm" name="fastestLap" value="@r.FastestLap" form="@f" /></td>
-                            <td>
-                                <select class="form-select form-select-sm @(r.PointsPercent < RacePointsFactor.Full ? "border-warning" : "")"
-                                        name="pointsPercent" form="@f"
-                                        title="Punkte-Faktor bei Rennabbruch">
-                                    @foreach (var percent in RacePointsFactor.AllowedPercents)
-                                    {
-                                        <option value="@percent" selected="@(percent == r.PointsPercent ? "selected" : null)">@percent %</option>
-                                    }
-                                </select>
-                                @if (r.PointsPercent < RacePointsFactor.Full)
-                                {
-                                    <span class="badge text-bg-warning text-dark mt-1" title="Rennen abgebrochen — es werden nur @r.PointsPercent % der Punkte vergeben">@r.PointsPercent % Punkte</span>
-                                }
-                            </td>
-                            <td>
-                                @if (reserveAssignments.Count == 0)
-                                {
-                                    <span class="text-muted small">-</span>
-                                }
-                                else
-                                {
-                                    <div class="small d-flex flex-column gap-1">
-                                        @foreach (var assignment in reserveAssignments)
-                                        {
-                                            <span class="badge bg-secondary text-start">@assignment.ReserveDriver → @assignment.MainDriver</span>
-                                        }
-                                    </div>
-                                }
-                                @if (r.GuestAssignments?.Any(g => !string.IsNullOrWhiteSpace(g.GuestDriver)
-                                    && !string.IsNullOrWhiteSpace(g.MainDriver)
-                                    && g.MainDriver != Erdi_ERC.Services.StatsService.GuestSentinelNoMain) ?? false)
-                                {
-                                    <div class="small d-flex flex-column gap-1 mt-1">
-                                        @foreach (var ga in r.GuestAssignments.Where(g => !string.IsNullOrWhiteSpace(g.GuestDriver)
-                                            && !string.IsNullOrWhiteSpace(g.MainDriver)
-                                            && g.MainDriver != Erdi_ERC.Services.StatsService.GuestSentinelNoMain))
-                                        {
-                                            <span class="badge text-bg-warning text-start text-dark" title="Cross-League-Gast">@ga.GuestDriver → @ga.MainDriver</span>
-                                        }
-                                    </div>
-                                }
-                            </td>
-                            <td>
-                                <a class="btn btn-sm btn-outline-primary" asp-controller="AdminLeague" asp-action="EditRace" asp-route-rowId="@r.RowId" title="Positionen, Zeiten, DNF & Reserve vollständig bearbeiten">
-                                    <i class="bi bi-pencil-square"></i>
-                                </a>
-                                <button class="btn btn-sm btn-success" type="submit" form="@f" title="Datum/Strecke/Sieger schnell speichern">✔</button>
-                                <button class="btn btn-sm btn-outline-danger" type="submit" form="@d"
-                                        onclick="return confirm('Rennen löschen? Du kannst es danach über „Letzte Löschungen rückgängig\" wiederherstellen.');">❌</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            </div>
-        </div>
-    </div>
+            const sync = (toggle) => {
+                const targetId = toggle.getAttribute('data-target');
+                if (!targetId) return;
+                const target = document.getElementById(targetId);
+                if (!target) return;
 
-    <div class="card mb-4 shadow-sm league-page-surface">
-        <div class="card-header bg-light d-flex justify-content-between align-items-center gap-2">
-            <strong>📅 Anstehende Events</strong>
-            <a class="btn btn-sm btn-outline-primary" asp-controller="AdminRaceCalendar" asp-action="Index">
-                Renn-Kalender verwalten <i class="bi bi-arrow-right ms-1"></i>
-            </a>
-        </div>
-        <div class="card-body">
-            <p class="mb-0 text-muted small">
-                Renntermine werden zentral im <strong>Renn-Kalender</strong> verwaltet — ein Strecken-Wochenende mit Distanz und einem Termin pro Liga.
-            </p>
-        </div>
-    </div>
-</div>
+                const isReserve = (toggle.value || '').toLowerCase() === 'true';
+                target.disabled = !isReserve;
+                if (!isReserve) {
+                    target.value = '';
+                }
+                // Genau ein reserveForDriver-Wert pro Zeile posten (Reihenfolge bleibt indexgleich).
+                const fallback = document.querySelector(`[data-reserve-fallback-for="${targetId}"]`);
+                if (fallback) {
+                    fallback.disabled = isReserve;
+                    fallback.value = isReserve ? '' : target.value;
+                }
+            };
 
+            for (const toggle of toggles) {
+                toggle.addEventListener('change', () => sync(toggle));
+                sync(toggle);
+            }
 
-    </div>
-</div>
+            const datalist = document.getElementById('driver-suggestions');
+            let timer = null;
+            let lastQuery = '';
+            const cache = new Map();
 
+            async function loadSuggestions(q, input) {
+                if (!datalist || q.length < 2 || q === lastQuery) return;
+                lastQuery = q;
+                let items;
+                if (cache.has(q)) {
+                    items = cache.get(q);
+                } else {
+                    try {
+                        const resp = await fetch(`/AdminLeague/DriverSuggestions?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' });
+                        if (!resp.ok) return;
+                        items = await resp.json();
+                        cache.set(q, items);
+                    } catch { return; }
+                }
+                datalist.innerHTML = '';
+                const seen = new Set();
+                for (const m of items) {
+                    const key = (m.gamerTag || '').toLowerCase();
+                    if (!key || seen.has(key)) continue;
+                    seen.add(key);
+                    const opt = document.createElement('option');
+                    opt.value = m.gamerTag;
+                    opt.label = `${m.platform} • ${m.discordName}`;
+                    datalist.appendChild(opt);
+                }
+                input.classList.toggle('is-valid', items.some(m => m.exact && m.gamerTag.toLowerCase() === q.toLowerCase()));
+            }
+
+            document.addEventListener('input', (ev) => {
+                const t = ev.target;
+                if (!(t instanceof HTMLInputElement) || !t.classList.contains('js-driver-input')) return;
+                const val = (t.value || '').trim();
+                clearTimeout(timer);
+                timer = setTimeout(() => loadSuggestions(val, t), 200);
+            });
+        })();
+    </script>
+}
