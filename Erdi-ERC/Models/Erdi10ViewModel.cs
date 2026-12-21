@@ -237,6 +237,8 @@ namespace Erdi_ERC.Models
         public int Position { get; set; }
         public string Driver { get; set; } = string.Empty;
         public string Team { get; set; } = string.Empty;
+        /// <summary>Gespeichertes Auto des Teams in diesem Rennen, leer = nicht erfasst.</summary>
+        public string Car { get; set; } = string.Empty;
         /// <summary>Dezimal, weil abgebrochene Rennen Bruchteile vergeben (12,5).</summary>
         public decimal Points { get; set; }
         public int? RaceTimeMs { get; set; }

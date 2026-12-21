@@ -50,6 +50,15 @@
         ? cfgMap
         : new[] { 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0 };
 
+    // Ligen mit Zweier-Teams zeigen die Teamwertung; Alt-Ligen ohne Teams
+    // bleiben bei der bisherigen Constructors-Tabelle (Text-Cache s.Team).
+    var isTeamLeague = Model.League.Teams.Any();
+    var teamNamesById = Model.League.Teams.ToDictionary(t => t.Id, t => t.Name);
+    var teamStandings = isTeamLeague
+        ? TeamStandingsHelper.Compute(Model.League.Teams, Model.League.Standings, Model.Races, pointMap)
+        : new List<TeamStandingRow>();
+    var teamLeaderPoints = teamStandings.FirstOrDefault()?.Points ?? 0;
+
     var constructors = allTeamNames
         .Select(team =>
         {
@@ -103,7 +112,7 @@
 
 <partial name="_F1PageHero" model="@(new F1PageHeroVm {
     Title     = Model.League.Name,
-    Lead      = "Alle Rennen und Constructors' Championship",
+    Lead      = isTeamLeague ? "Alle Rennen und Teamwertung" : "Alle Rennen und Constructors' Championship",
 
     Actions   = new() {
         new F1ButtonVm { Label="Zu Results", Variant="primary", IconLucide="arrow-left", Href=Url.Action("Results", "Races")! },
@@ -190,6 +199,18 @@
                                 }
                             </div>
                         }
+                        @if (race.TeamCars.Any(c => !string.IsNullOrWhiteSpace(c.Car)))
+                        {
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                @foreach (var teamCar in race.TeamCars.Where(c => !string.IsNullOrWhiteSpace(c.Car)))
+                                {
+                                    var carTeamName = teamNamesById.TryGetValue(teamCar.TeamId, out var tn) ? tn : null;
+                                    <span class="badge bg-light text-dark" style="font-size:.62rem;">
+                                        @(string.IsNullOrWhiteSpace(carTeamName) ? teamCar.Car : $"{carTeamName} · {teamCar.Car}")
+                                    </span>
+                                }
+                            </div>
+                        }
                         <div class="f1-race-card__footer">
                             <span class="f1-race-card__time">@race.Date.ToString("HH:mm")</span>
                             @if (race.PointsPercent < RacePointsFactor.Full)
@@ -209,7 +230,7 @@
 </section>
 
 <!-- ═════════════════════════════════════ CONSTRUCTORS' CHAMPIONSHIP -->
-@if (constructors.Any())
+@if (!isTeamLeague && constructors.Any())
 {
     <section id="constructors" class="f1-section reveal">
         <partial name="_F1Section" model="@(new F1SectionVm {
@@ -294,6 +315,105 @@
                                 <td class="text-tech is-center" style="color: var(--ink-3);">@row.Top10</td>
                                 <td class="text-tech is-center">@(row.Best.HasValue ? $"P{row.Best.Value}" : "—")</td>
                                 <td class="text-tech is-center">@row.Pole</td>
+                                <td class="text-tech is-center" style="color: var(--ink-3);">@row.Dnf</td>
+                                <td class="text-tech is-center">@row.Events</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- ══════════════════════════════════════════════════ TEAMWERTUNG -->
+@if (isTeamLeague && teamStandings.Any())
+{
+    <section id="constructors" class="f1-section reveal">
+        <partial name="_F1Section" model="@(new F1SectionVm {
+            Chip    = "Teams",
+            Title   = "Teamwertung",
+            SubText = $"{teamStandings.Count} Teams"
+        })" />
+
+        <div class="f1-results-card">
+            <div class="table-responsive">
+                <table class="f1-results-table">
+                    <colgroup>
+                        <col style="width:56px" />
+                        <col style="min-width:180px" />
+                        <col style="width:72px" />
+                        <col style="width:72px" />
+                        <col style="width:52px" />
+                        <col style="width:52px" />
+                        <col style="width:52px" />
+                        <col style="width:60px" />
+                        <col style="width:60px" />
+                        <col style="width:60px" />
+                        <col style="width:70px" />
+                        <col style="width:52px" />
+                        <col style="width:72px" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="is-center">Pos</th>
+                            <th>Team</th>
+                            <th class="is-center">PTS</th>
+                            <th class="is-center">GAP</th>
+                            <th class="is-center">P1</th>
+                            <th class="is-center">P2</th>
+                            <th class="is-center">P3</th>
+                            <th class="is-center">Top 5</th>
+                            <th class="is-center">Top 10</th>
+                            <th class="is-center">Best</th>
+                            <th class="is-center">Podium</th>
+                            <th class="is-center">DNF</th>
+                            <th class="is-center">Events</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < teamStandings.Count; i++)
+                        {
+                            var row       = teamStandings[i];
+                            // F1-Farbe nur, wenn der Teamname zufällig ein F1-Team ist.
+                            var tTeamInfo = F1TeamsHelper.GetTeamByName(row.TeamName);
+                            var teamColor = tTeamInfo?.PrimaryColor ?? "var(--ink-3)";
+                            var nameStyle = tTeamInfo is null ? "" : $"color: {tTeamInfo.PrimaryColor};";
+                            var posClass  = i == 0 ? "is-1" : i == 1 ? "is-2" : i == 2 ? "is-3" : "";
+                            <tr>
+                                <td class="is-center">
+                                    <span class="driver-tile__pos @posClass">@(i + 1)</span>
+                                </td>
+                                <td style="border-left: 3px solid @teamColor; padding-left: .7rem;">
+                                    <div class="fw-semibold" style="@nameStyle">@row.TeamName</div>
+                                    @if (row.Drivers.Any())
+                                    {
+                                        <div class="text-mono" style="font-size:.72rem; color: var(--ink-4);">
+                                            @for (int di = 0; di < row.Drivers.Count; di++)
+                                            {
+                                                var drv = row.Drivers[di];
+                                                <a class="text-decoration-none" style="color:inherit;"
+                                                   asp-controller="Profile" asp-action="ByDriverName"
+                                                   asp-route-driverName="@drv">@DriverNameHelper.Display(drv)</a>
+                                                @if (di < row.Drivers.Count - 1)
+                                                {
+                                                    <text> · </text>
+                                                }
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td class="text-tech fw-bold is-center">@PointsFormatHelper.Format(row.Points)</td>
+                                <td class="text-mono is-center" style="font-size:.8rem; color: var(--ink-4);">
+                                    @(i == 0 ? "—" : $"+{PointsFormatHelper.Format(teamLeaderPoints - row.Points)}")
+                                </td>
+                                <td class="text-tech is-center">@row.P1</td>
+                                <td class="text-tech is-center">@row.P2</td>
+                                <td class="text-tech is-center">@row.P3</td>
+                                <td class="text-tech is-center" style="color: var(--ink-3);">@row.Top5</td>
+                                <td class="text-tech is-center" style="color: var(--ink-3);">@row.Top10</td>
+                                <td class="text-tech is-center">@(row.Best.HasValue ? $"P{row.Best.Value}" : "—")</td>
+                                <td class="text-tech is-center">@row.Podium</td>
                                 <td class="text-tech is-center" style="color: var(--ink-3);">@row.Dnf</td>
                                 <td class="text-tech is-center">@row.Events</td>
                             </tr>

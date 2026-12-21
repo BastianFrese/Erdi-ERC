@@ -67,9 +67,13 @@ namespace Erdi_ERC.Controllers
 
             var league = await _db.Leagues
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
+                .Include(l => l.Races).ThenInclude(r => r.TeamCars)
+                .Include(l => l.Races).ThenInclude(r => r.GuestAssignments)
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == leagueId);
 
             if (league is null) return NotFound();
@@ -126,6 +130,8 @@ namespace Erdi_ERC.Controllers
             var race = await _db.RaceResults
                 .Include(r => r.Finishes)
                 .Include(r => r.ReserveAssignments)
+                .Include(r => r.TeamCars)
+                .Include(r => r.GuestAssignments)
                 .FirstOrDefaultAsync(r => r.RowId == raceId && r.LeagueId == leagueId);
 
             if (race is null) return NotFound();
@@ -142,6 +148,10 @@ namespace Erdi_ERC.Controllers
 
             var leaderMs = orderedFinishes.FirstOrDefault(f => f.RaceTimeMs.HasValue)?.RaceTimeMs;
             int[] pointMap = { 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0 };
+            var lookup = new RaceTeamLookup(league.Standings);
+
+            string ResolveCar(RaceFinish finish) =>
+                TeamStandingsHelper.ResolveCarForTeam(race, RaceTeamHelper.ResolveTeamIdForRaceDriver(lookup, race, finish.Driver)) ?? "";
 
             var rows = orderedFinishes.Select(f =>
             {
@@ -153,7 +163,8 @@ namespace Erdi_ERC.Controllers
                 {
                     Position = f.Position,
                     Driver = f.Driver,
-                    Team = RaceTeamHelper.ResolveTeamForRaceDriver(league.Standings, race, f.Driver) ?? "",
+                    Team = RaceTeamHelper.ResolveTeamForRaceDriver(lookup, race, f.Driver) ?? "",
+                    Car = ResolveCar(f),
                     // Abgebrochene Rennen vergeben nur einen Anteil (siehe RacePointsFactor).
                     Points = RacePointsFactor.Apply(basePoints, race.PointsPercent),
                     RaceTimeMs = f.RaceTimeMs,
@@ -168,7 +179,8 @@ namespace Erdi_ERC.Controllers
             {
                 Position = 0,
                 Driver = f.Driver,
-                Team = RaceTeamHelper.ResolveTeamForRaceDriver(league.Standings, race, f.Driver) ?? "",
+                Team = RaceTeamHelper.ResolveTeamForRaceDriver(lookup, race, f.Driver) ?? "",
+                Car = ResolveCar(f),
                 Points = 0,
                 RaceTimeMs = null,
                 GapToLeaderMs = null,
