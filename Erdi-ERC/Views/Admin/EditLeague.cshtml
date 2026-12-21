@@ -4,7 +4,7 @@
     ViewData["Title"] = $"Liga: {Model.Name}";
     ViewData["Kicker"] = "Liga";
     ViewData["HeroTitle"] = Model.Name;
-    ViewData["HeroSubtitle"] = "Verwalte Details, Fahrerliste, Rennen und kommende Events dieser Liga in einem zentralen Bereich.";
+    ViewData["HeroSubtitle"] = "Hier stellst du ein, wie die Liga heißt, wer mitfährt und welche Rennen gefahren wurden.";
     var recentRaceUndos = (ViewBag.RecentRaceUndos as List<Erdi_ERC.Models.RaceUndoEntry>) ?? new List<Erdi_ERC.Models.RaceUndoEntry>();
     var mainDriverOptions = Model.Standings
         .Where(x => !x.IsReserveDriver && !string.IsNullOrWhiteSpace(x.Driver))
@@ -28,6 +28,20 @@
     // Alt-Ligen behalten das Freitext-Select.
     var isTeamLeague = Model.Teams.Any();
     var teamNameById = Model.Teams.ToDictionary(t => t.Id, t => t.Name);
+
+    // Schrittleiste „So richtest du die Liga ein" (archivierte Ligen blenden sie aus).
+    var setupSteps = Model.IsArchived
+        ? null
+        : LeagueSetupHelper.Build(
+            isArchived: Model.IsArchived,
+            mainDriverCount: mainCount,
+            teamCount: Model.Teams.Count,
+            driversWithoutTeam: Model.Standings.Count(s => !s.IsReserveDriver && !string.IsNullOrWhiteSpace(s.Driver) && s.TeamId == null),
+            raceCount: Model.Races.Count,
+            hasCurrentSeason: !string.IsNullOrWhiteSpace(Model.CurrentSeason),
+            urlFor: key => key == "teams"
+                ? $"/AdminLeague/Teams?leagueId={Uri.EscapeDataString(Model.Id)}"
+                : $"/AdminLeague/EnterRace?leagueId={Uri.EscapeDataString(Model.Id)}");
 }
 
 
@@ -43,34 +57,48 @@
         </div>
         <div class="league-page-side">
             <div class="league-page-hero-card league-page-action-panel">
-                <div class="league-page-action-panel__title">Aktionen</div>
+                <div class="league-page-action-panel__title">Was möchtest du tun?</div>
                 <div class="league-page-action-panel__stack">
-                    <a class="btn btn-outline-secondary" asp-controller="Admin" asp-action="Index">← Zurück zum Dashboard</a>
-                    <a class="btn btn-success" asp-controller="AdminApplications" asp-action="ManualRegister" asp-route-leagueId="@Model.Id">
-                        <i class="bi bi-person-plus me-1"></i>Fahrer manuell registrieren
-                    </a>
-                    <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="Transfers">
-                        <i class="bi bi-arrow-left-right me-1"></i>Fahrer-Transfer
+                    <a class="btn btn-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">
+                        <i class="bi bi-flag-fill me-1"></i>Renn-Ergebnis eintragen
                     </a>
                     <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="Teams" asp-route-leagueId="@Model.Id">
-                        <i class="bi bi-people me-1"></i>Teams verwalten
+                        <i class="bi bi-people me-1"></i>Teams bilden
                     </a>
-                    <form asp-controller="AdminLeague" asp-action="ValidateReserveData" method="post" class="d-inline" onsubmit="return confirm('Reservefahrer-Daten dieser Liga prüfen?');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="leagueId" value="@Model.Id" />
-                        <button class="btn btn-outline-info w-100" type="submit">Reserve-Daten prüfen</button>
-                    </form>
-                    <form asp-action="RebuildLeagueStats" method="post" class="d-inline" onsubmit="return confirm('Stats für diese Liga neu berechnen?');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@Model.Id" />
-                        <button class="btn btn-outline-warning w-100" type="submit">Stats dieser Liga neu berechnen</button>
-                    </form>
-                    <a class="btn btn-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">Renn-Ergebnis eintragen</a>
+                    <a class="btn btn-outline-secondary" href="#standings">
+                        <i class="bi bi-person-plus me-1"></i>Fahrer eintragen
+                    </a>
                 </div>
+                <details class="mt-2">
+                    <summary>Mehr Aktionen</summary>
+                    <div class="league-page-action-panel__stack mt-2">
+                        <a class="btn btn-outline-secondary" asp-controller="Admin" asp-action="Index">← Zurück zum Dashboard</a>
+                        <a class="btn btn-success" asp-controller="AdminApplications" asp-action="ManualRegister" asp-route-leagueId="@Model.Id">
+                            <i class="bi bi-person-plus me-1"></i>Fahrer manuell registrieren
+                        </a>
+                        <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="Transfers">
+                            <i class="bi bi-arrow-left-right me-1"></i>Fahrer-Transfer
+                        </a>
+                        <form asp-controller="AdminLeague" asp-action="ValidateReserveData" method="post" class="d-inline" onsubmit="return confirm('Reservefahrer-Daten dieser Liga prüfen?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="leagueId" value="@Model.Id" />
+                            <button class="btn btn-outline-info w-100" type="submit">Reserve-Daten prüfen</button>
+                        </form>
+                        <form asp-action="RebuildLeagueStats" method="post" class="d-inline" onsubmit="return confirm('Stats für diese Liga neu berechnen?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button class="btn btn-outline-warning w-100" type="submit">Stats dieser Liga neu berechnen</button>
+                        </form>
+                    </div>
+                </details>
             </div>
         </div>
     </div>
 
+    @if (setupSteps is not null)
+    {
+        <partial name="_LeagueSetupSteps" model="setupSteps" />
+    }
 
     @if (recentRaceUndos.Count > 0)
     {
@@ -122,62 +150,68 @@
         </div>
     }
 
-    <div class="card mb-4 shadow-sm league-page-surface">
-        <div class="card-header"><strong>Liga-Details</strong></div>
+    <div class="card mb-4 shadow-sm league-page-surface" id="liga-details">
+        <div class="card-header"><strong>Name und Saison</strong></div>
         <div class="card-body">
+            <p class="small text-muted mb-3">Name und Saison gelten für die ganze Liga. Alles andere ist freiwillig.</p>
             <form asp-controller="AdminLeagueManagement" asp-action="UpdateLeague" method="post" class="row g-2" id="updateLeagueForm">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@Model.Id" />
-                <div class="col-md-3">
-                    <label class="form-label">Name</label>
-                    <input class="form-control" name="name" value="@Model.Name" required />
-                </div>
-                <div class="col-md-1">
-                    <label class="form-label">Reihenfolge</label>
-                    <input class="form-control" type="number" name="sortOrder" value="@Model.SortOrder" min="0" max="9999" title="Niedrigere Zahl erscheint zuerst" />
-                </div>
-                <div class="col-md-8">
-                    <label class="form-label">Beschreibung</label>
-                    <textarea class="form-control" name="description" rows="2">@Model.Description</textarea>
-                </div>
                 <div class="col-md-4">
-                    <label class="form-label">Kapazität <span class="text-muted small">(Stammplätze)</span></label>
-                    <input class="form-control" type="number" name="capacity" value="@(Model.Capacity)" min="0" max="999" placeholder="∞" title="Soll-Anzahl Stammfahrer. Leer/0 = unbegrenzt." />
+                    <label class="form-label" for="leagueName">Name der Liga</label>
+                    <input class="form-control" id="leagueName" name="name" value="@Model.Name" required />
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Streichresultate <span class="text-muted small">(Drop)</span></label>
-                    <input class="form-control" type="number" name="dropWorstResults" value="@(Model.DropWorstResults)" min="0" max="99" placeholder="0" title="Anzahl der schwächsten Rennergebnisse, die je Fahrer nicht zählen. Leer/0 = alle zählen." />
+                <div class="col-md-5">
+                    <label class="form-label" for="leagueDescription">Beschreibung (erscheint auf der öffentlichen Seite)</label>
+                    <textarea class="form-control" id="leagueDescription" name="description" rows="2">@Model.Description</textarea>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Aktuelle Saison <span class="text-muted small">(Tabelle)</span></label>
-                    <input class="form-control" type="text" name="currentSeason" value="@Model.CurrentSeason" maxlength="32" placeholder="z.B. 2026" title="Ist sie gesetzt, zählt die Tabelle nur Rennen dieser Saison. Leer = alle Rennen." />
+                <div class="col-md-3">
+                    <label class="form-label" for="leagueCurrentSeason">Saison (z. B. 2027) — leer lassen = alle Rennen zählen</label>
+                    <input class="form-control" id="leagueCurrentSeason" type="text" name="currentSeason" value="@Model.CurrentSeason" maxlength="32" placeholder="z. B. 2027" />
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Nächste Saison <span class="text-muted small">(Bewerbung)</span></label>
-                    <input class="form-control" type="text" name="nextSeason" value="@Model.NextSeason" maxlength="32" placeholder="z.B. 2027" title="Ziel-Saison für Bewerbungen, bevor die aktuelle Saison endet. Leer = keine Vorausbewerbung." />
-                </div>
-                <div class="col-md-4 d-flex align-items-end">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="countsTowardOverall" value="true" id="leagueCountsOverall" @(Model.CountsTowardOverall ? "checked" : "") />
-                        <input type="hidden" name="countsTowardOverall" value="false" />
-                        <label class="form-check-label" for="leagueCountsOverall">In Constructors-Gesamtwertung <span class="text-muted small">(Punkte aller Ligen zusammenzählen)</span></label>
-                    </div>
-                </div>
-                <div class="col-md-4 d-flex align-items-end">
+                <div class="col-md-6 d-flex align-items-end">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" name="acceptsApplications" value="true" id="leagueAcceptsApplications" @(Model.AcceptsApplications ? "checked" : "") />
-                        <label class="form-check-label" for="leagueAcceptsApplications">Bewerbungen offen <span class="text-muted small">(Liga erscheint im Bewerbungsformular)</span></label>
-                    </div>
-                </div>
-                <div class="col-md-4 d-flex align-items-end">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="applicationsOpenForNextSeason" value="true" id="leagueApplicationsOpenForNextSeason" @(Model.ApplicationsOpenForNextSeason ? "checked" : "") />
-                        <label class="form-check-label" for="leagueApplicationsOpenForNextSeason">Vorausbewerbungen <span class="text-muted small">(nimmt Bewerbungen für die nächste Saison an)</span></label>
+                        <label class="form-check-label" for="leagueAcceptsApplications">Bewerbungen offen — die Liga erscheint im Bewerbungsformular</label>
                     </div>
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
                     <button class="btn btn-primary w-100" type="submit">Speichern</button>
                 </div>
+                <details class="mb-3">
+                    <summary>Erweitert (nur bei Bedarf)</summary>
+                    <div class="row g-2 mt-2">
+                        <div class="col-md-3">
+                            <label class="form-label" for="leagueSortOrder">Anzeige-Reihenfolge — kleinere Zahl steht weiter oben</label>
+                            <input class="form-control" id="leagueSortOrder" type="number" name="sortOrder" value="@Model.SortOrder" min="0" max="9999" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="leagueCapacity">Maximale Stammfahrer — leer = unbegrenzt</label>
+                            <input class="form-control" id="leagueCapacity" type="number" name="capacity" value="@(Model.Capacity)" min="0" max="999" placeholder="∞" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="leagueDropWorst">Schlechteste Ergebnisse streichen — 0 = keines streichen</label>
+                            <input class="form-control" id="leagueDropWorst" type="number" name="dropWorstResults" value="@(Model.DropWorstResults)" min="0" max="99" placeholder="0" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="leagueNextSeason">Saison für Vorausbewerbungen</label>
+                            <input class="form-control" id="leagueNextSeason" type="text" name="nextSeason" value="@Model.NextSeason" maxlength="32" placeholder="z. B. 2027" />
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="countsTowardOverall" value="true" id="leagueCountsOverall" @(Model.CountsTowardOverall ? "checked" : "") />
+                                <input type="hidden" name="countsTowardOverall" value="false" />
+                                <label class="form-check-label" for="leagueCountsOverall">Zählt in der Gesamtwertung — nur für Ligen ohne Teams</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="applicationsOpenForNextSeason" value="true" id="leagueApplicationsOpenForNextSeason" @(Model.ApplicationsOpenForNextSeason ? "checked" : "") />
+                                <label class="form-check-label" for="leagueApplicationsOpenForNextSeason">Vorausbewerbungen erlauben — nur wenn eine nächste Saison eingetragen ist</label>
+                            </div>
+                        </div>
+                    </div>
+                </details>
             </form>
 
             @if (string.IsNullOrWhiteSpace(Model.CurrentSeason) || (Model.ApplicationsOpenForNextSeason && string.IsNullOrWhiteSpace(Model.NextSeason)))
@@ -308,7 +342,7 @@
 
     @* === Formulare außerhalb der Tabellen, per form="..." referenziert === *@
 
-    <div class="card mb-4 shadow-sm league-page-surface league-page-surface--standings">
+    <div class="card mb-4 shadow-sm league-page-surface league-page-surface--standings" id="standings">
         <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
             <strong>Bestenliste</strong>
             <div class="d-flex gap-2 flex-wrap">
