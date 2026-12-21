@@ -344,13 +344,8 @@
 
     <div class="card mb-4 shadow-sm league-page-surface league-page-surface--standings" id="standings">
         <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
-            <strong>Bestenliste</strong>
+            <strong>2 · Fahrer eintragen</strong>
             <div class="d-flex gap-2 flex-wrap">
-                <button class="btn btn-sm btn-outline-secondary" type="button"
-                        data-bs-toggle="collapse" data-bs-target="#bulkImportCollapse"
-                        aria-expanded="false" aria-controls="bulkImportCollapse">
-                    <i class="bi bi-list-ul me-1"></i>Fahrer per Liste importieren
-                </button>
                 <form asp-controller="AdminLeague" asp-action="ResortStandings" method="post" class="d-inline"
                       onsubmit="return confirm('Positionen nach aktuellen Punkten neu nummerieren? (Punkte selbst bleiben unverändert)');">
                     @Html.AntiForgeryToken()
@@ -361,26 +356,83 @@
                 </form>
             </div>
         </div>
-        <div id="bulkImportCollapse" class="collapse">
-            <div class="card-body border-bottom">
-                <form asp-controller="AdminLeague" asp-action="BulkAddStandings" method="post">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="leagueId" value="@Model.Id" />
-                    <label class="form-label mb-1">Mehrere Fahrer auf einmal hinzufügen</label>
-                    <p class="small text-muted mb-2">
-                        Ein Fahrer pro Zeile. Optional Nummer und Team mit Semikolon trennen:
-                        <code>Name; Nr; Team</code> — z. B. <code>Max Müller; 33; Red Bull Racing</code>.
-                        Bereits vorhandene Namen und vergebene Nummern werden übersprungen. Punkte starten bei 0.
-                    </p>
-                    <textarea class="form-control mb-2" name="bulk" rows="6" placeholder="Max Müller; 33; Red Bull Racing&#10;Lena Schmidt; 16; Ferrari&#10;Tom Becker"></textarea>
-                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Fahrer importieren</button>
-                </form>
-            </div>
+        <div class="card-body border-bottom py-2">
+            <p class="small text-muted mb-0">
+                Trage jeden Fahrer einmal ein. Name, Startnummer und ob er Ersatzfahrer ist.
+                @if (isTeamLeague)
+                {
+                    <text>Das Team legst du im Schritt „Teams bilden" fest.</text>
+                }
+                else
+                {
+                    <text>Das Team wählst du direkt aus.</text>
+                }
+            </p>
         </div>
         <div class="card-body p-0">
             <form asp-controller="AdminLeague" asp-action="SaveAllStandings" method="post" id="standings-form">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="leagueId" value="@Model.Id" />
+                @* Karte „Neuen Fahrer hinzufügen" (rowId=0) steht aus Lesbarkeit oben. Alle
+                   Felder der Zeile stehen vor den bestehenden Zeilen im selben Formular,
+                   damit die Arrays rowId, driver team usw. indexgleich bleiben. *@
+                <div class="p-3 border-bottom">
+                    <div class="adm-panel">
+                        <div class="adm-panel__head">
+                            <span class="adm-panel__head-title"><i class="bi bi-person-plus me-2"></i>Neuen Fahrer hinzufügen</span>
+                        </div>
+                        <div class="adm-panel__body">
+                            <input type="hidden" name="rowId" value="0" />
+                            <input type="hidden" name="pointsAdjustment" value="0" />
+                            <div class="row g-2 align-items-end">
+                                <div class="@(isTeamLeague ? "col-md-4" : "col-md-3")">
+                                    <label class="form-label" for="new-driver-name">Name</label>
+                                    <input class="form-control js-driver-input" id="new-driver-name" name="driver" autocomplete="off" list="driver-suggestions" />
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label" for="new-driver-number">Startnummer (freiwillig)</label>
+                                    <input class="form-control" id="new-driver-number" type="number" min="0" max="999" name="driverNumber" />
+                                </div>
+                                @if (isTeamLeague)
+                                {
+                                    <input type="hidden" name="team" value="" />
+                                }
+                                else
+                                {
+                                    <div class="col-md-3">
+                                        <label class="form-label" for="new-driver-team">Team</label>
+                                        <select class="form-select" id="new-driver-team" name="team">
+                                            <option value="">-- Team wählen --</option>
+                                            @foreach (var t in F1TeamsHelper.Teams)
+                                            {
+                                                <option value="@t.Name">@t.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                                <div class="col-md-2">
+                                    <label class="form-label" for="new-driver-reserve">Ersatzfahrer?</label>
+                                    <select class="form-select js-reserve-toggle" id="new-driver-reserve" name="isReserveDriver" data-target="reserve-for-new">
+                                        <option value="false" selected="selected">Nein</option>
+                                        <option value="true">Ja</option>
+                                    </select>
+                                </div>
+                                <div class="@(isTeamLeague ? "col-md-4" : "col-md-2")">
+                                    <label class="form-label" for="reserve-for-new">Ersatz für (nur bei Ja)</label>
+                                    <select class="form-select" id="reserve-for-new" name="reserveForDriver" disabled>
+                                        <option value="">-- Hauptfahrer wählen --</option>
+                                        @foreach (var mainDriver in mainDriverOptions)
+                                        {
+                                            <option value="@mainDriver">@mainDriver</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                @if (Model.Standings.Count > 0)
+                {
                 <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0 league-page-standings-table">
                     <thead class="table-light">
@@ -389,11 +441,11 @@
                             <th>Fahrer</th>
                             <th style="width:90px">Nr.</th>
                             <th>Team</th>
-                            <th style="width:110px">Reserve?</th>
-                            <th>Reservefahrer</th>
+                            <th style="width:110px">Ersatz?</th>
+                            <th>Ersatz für</th>
                             <th style="width:64px" class="text-center" title="Aus Rennen">Siege</th>
-                            <th style="width:64px" class="text-center" title="Aus Rennen + Korrektur">Punkte</th>
-                            <th style="width:104px" title="Manueller Bonus/Malus, bleibt bei Neuberechnung erhalten">Korrektur</th>
+                            <th style="width:64px" class="text-center" title="Aus Rennen + Extra-Punkte">Punkte</th>
+                            <th style="width:130px" title="Manueller Bonus/Malus, bleibt bei Neuberechnung erhalten">Extra-Punkte (±)</th>
                             <th style="width:64px" class="text-center">Löschen</th>
                         </tr>
                     </thead>
@@ -448,62 +500,43 @@
                                 <td class="text-center fw-semibold">@s.Wins</td>
                                 <td class="text-center fw-semibold">@PointsFormatHelper.Format(s.Points)</td>
                                 <td><input class="form-control form-control-sm" type="number" step="0.01" name="pointsAdjustment" value="@PointsFormatHelper.FormatForInput(s.PointsAdjustment)" title="+/- Punkte" /></td>
-                                <td class="text-center"><input class="form-check-input" type="checkbox" name="deleteRowIds" value="@s.RowId" title="Zum Löschen markieren" /></td>
+                                <td class="text-center"><input class="form-check-input" type="checkbox" name="deleteRowIds" value="@s.RowId" title="Fahrer entfernen" aria-label="Fahrer entfernen" /></td>
                             </tr>
                             }
                         }
-                        @* Leerzeile zum Anlegen — Name eintragen genügt, der Rest ist optional *@
-                        <tr class="league-page-add-row">
-                            <td class="text-muted small">neu<input type="hidden" name="rowId" value="0" /></td>
-                            <td><input class="form-control form-control-sm js-driver-input" name="driver" placeholder="Fahrer hinzufügen…" autocomplete="off" list="driver-suggestions" /></td>
-                            <td><input class="form-control form-control-sm" type="number" min="0" max="999" name="driverNumber" placeholder="Nr." /></td>
-                            <td>
-                                @if (isTeamLeague)
-                                {
-                                    <input type="hidden" name="team" value="" />
-                                }
-                                else
-                                {
-                                    <select class="form-select form-select-sm" name="team">
-                                        <option value="">-- Team wählen --</option>
-                                        @foreach (var t in F1TeamsHelper.Teams)
-                                        {
-                                            <option value="@t.Name">@t.Name</option>
-                                        }
-                                    </select>
-                                }
-                            </td>
-                            <td>
-                                <select class="form-select form-select-sm js-reserve-toggle" name="isReserveDriver" data-target="reserve-for-new">
-                                    <option value="false" selected="selected">Nein</option>
-                                    <option value="true">Ja</option>
-                                </select>
-                            </td>
-                            <td>
-                                <select class="form-select form-select-sm" id="reserve-for-new" name="reserveForDriver" disabled>
-                                    <option value="">-- Hauptfahrer wählen --</option>
-                                    @foreach (var mainDriver in mainDriverOptions)
-                                    {
-                                        <option value="@mainDriver">@mainDriver</option>
-                                    }
-                                </select>
-                            </td>
-                            <td class="text-center text-muted">–</td>
-                            <td class="text-center text-muted">–</td>
-                            <td><input class="form-control form-control-sm" type="number" step="0.01" name="pointsAdjustment" value="0" /></td>
-                            <td class="text-center text-muted">–</td>
-                        </tr>
                     </tbody>
                 </table>
                 </div>
+                }
                 <div class="p-3 d-flex justify-content-between align-items-center gap-2 flex-wrap border-top">
-                    <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Position, Siege und Punkte werden automatisch aus den Rennen (+ Korrektur) berechnet. Zum Entfernen das Häkchen in „Löschen" setzen. Einen Fahrer umzubenennen wirkt systemweit (Fahrerkarte, Ergebnisse, alle Ligen).</span>
+                    <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Position, Siege und Punkte werden automatisch aus den Rennen (+ Extra-Punkte) berechnet. Zum Entfernen das Häkchen bei „Fahrer entfernen" setzen. Einen Fahrer umzubenennen wirkt systemweit (Fahrerkarte, Ergebnisse, alle Ligen).</span>
                     <button class="btn btn-primary" type="submit"
                             onclick="return confirm('Alle Änderungen an der Fahrerliste speichern? Markierte Zeilen werden gelöscht.');">
-                        <i class="bi bi-floppy-fill me-1"></i>Alle Änderungen speichern
+                        <i class="bi bi-floppy-fill me-1"></i>Fahrer speichern
                     </button>
                 </div>
             </form>
+            <div class="p-3 border-top">
+                <details>
+                    <summary>Mehrere Fahrer auf einmal eintragen</summary>
+                    <form asp-controller="AdminLeague" asp-action="BulkAddStandings" method="post" class="mt-3">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="leagueId" value="@Model.Id" />
+                        <p class="small text-muted mb-2">
+                            Ein Fahrer pro Zeile. Optional Nummer und Team mit Semikolon trennen:
+                            <code>Name; Nr; Team</code> — z. B. <code>Max Müller; 33; Red Bull Racing</code>.
+                            Bereits vorhandene Namen und vergebene Nummern werden übersprungen. Punkte starten bei 0.
+                            @if (isTeamLeague)
+                            {
+                                <text>Das Team wird danach im Schritt „Teams bilden" zugeordnet.</text>
+                            }
+                        </p>
+                        <label class="form-label" for="bulkStandings">Fahrerliste</label>
+                        <textarea class="form-control mb-2" id="bulkStandings" name="bulk" rows="6" placeholder="Max Müller; 33; Red Bull Racing&#10;Lena Schmidt; 16; Ferrari&#10;Tom Becker"></textarea>
+                        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Fahrer importieren</button>
+                    </form>
+                </details>
+            </div>
         </div>
     </div>
 
