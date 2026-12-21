@@ -134,6 +134,7 @@ namespace Erdi_ERC.Controllers
 
             var source = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == sourceId);
             if (source is null) return NotFound();
 
@@ -161,6 +162,16 @@ namespace Erdi_ERC.Controllers
             };
             _db.Leagues.Add(newLeague);
 
+            // Teams kopieren (neue Ids), damit die Team-Zuordnung der Fahrer mitwandert.
+            var clonedTeams = source.Teams
+                .Select(t => (OldId: t.Id, NewTeam: new Team { LeagueId = finalId, Name = t.Name }))
+                .ToList();
+            foreach (var ct in clonedTeams)
+                _db.Teams.Add(ct.NewTeam);
+            if (clonedTeams.Count > 0)
+                await _db.SaveChangesAsync();
+            var teamIdMap = clonedTeams.ToDictionary(x => x.OldId, x => x.NewTeam.Id);
+
             // Roster kopieren — Punkte/Siege/Reserve-Statistik auf 0.
             foreach (var s in source.Standings.OrderBy(s => s.Position))
             {
@@ -170,6 +181,9 @@ namespace Erdi_ERC.Controllers
                     Position = s.Position,
                     Driver = s.Driver,
                     Team = s.Team,
+                    TeamId = s.TeamId.HasValue && teamIdMap.TryGetValue(s.TeamId.Value, out var newTeamId)
+                        ? newTeamId
+                        : null,
                     DriverNumber = s.DriverNumber,
                     Points = 0,
                     Wins = 0,
@@ -208,6 +222,7 @@ namespace Erdi_ERC.Controllers
         {
             var league = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .Include(l => l.Races)
                     .ThenInclude(r => r.ReserveAssignments)
                 .FirstOrDefaultAsync(l => l.Id == id);

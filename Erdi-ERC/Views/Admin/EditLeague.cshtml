@@ -23,6 +23,11 @@
     };
     var mainCount = standingsGroups[0].Rows.Count;
     var reserveCount = standingsGroups[1].Rows.Count;
+
+    // Team-Modus: Ligen mit Teams zeigen den Teamnamen nur an (Pflege auf der Teams-Seite),
+    // Alt-Ligen behalten das Freitext-Select.
+    var isTeamLeague = Model.Teams.Any();
+    var teamNameById = Model.Teams.ToDictionary(t => t.Id, t => t.Name);
 }
 
 
@@ -369,18 +374,26 @@
                             foreach (var s in group.Rows)
                             {
                             var rfId = $"reserve-for-{s.RowId}";
+                            var teamDisplay = s.TeamId.HasValue && teamNameById.TryGetValue(s.TeamId.Value, out var tn) ? tn : "–";
                             <tr>
                                 <td class="text-muted fw-semibold">@s.Position<input type="hidden" name="rowId" value="@s.RowId" /></td>
                                 <td><input class="form-control form-control-sm js-driver-input" name="driver" value="@s.Driver" autocomplete="off" list="driver-suggestions" /></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" max="999" name="driverNumber" value="@s.DriverNumber" /></td>
                                 <td>
-                                    <select class="form-select form-select-sm" name="team">
-                                        <option value="">-- Team wählen --</option>
-                                        @foreach (var t in F1TeamsHelper.Teams)
-                                        {
-                                            <option value="@t.Name" selected="@(t.Name == s.Team ? "selected" : null)">@t.Name</option>
-                                        }
-                                    </select>
+                                    @if (isTeamLeague)
+                                    {
+                                        <span>@teamDisplay</span>
+                                    }
+                                    else
+                                    {
+                                        <select class="form-select form-select-sm" name="team">
+                                            <option value="">-- Team wählen --</option>
+                                            @foreach (var t in F1TeamsHelper.Teams)
+                                            {
+                                                <option value="@t.Name" selected="@(t.Name == s.Team ? "selected" : null)">@t.Name</option>
+                                            }
+                                        </select>
+                                    }
                                 </td>
                                 <td>
                                     <select class="form-select form-select-sm js-reserve-toggle" name="isReserveDriver" data-target="@rfId">
@@ -410,13 +423,20 @@
                             <td><input class="form-control form-control-sm js-driver-input" name="driver" placeholder="Fahrer hinzufügen…" autocomplete="off" list="driver-suggestions" /></td>
                             <td><input class="form-control form-control-sm" type="number" min="0" max="999" name="driverNumber" placeholder="Nr." /></td>
                             <td>
-                                <select class="form-select form-select-sm" name="team">
-                                    <option value="">-- Team wählen --</option>
-                                    @foreach (var t in F1TeamsHelper.Teams)
-                                    {
-                                        <option value="@t.Name">@t.Name</option>
-                                    }
-                                </select>
+                                @if (isTeamLeague)
+                                {
+                                    <input type="hidden" name="team" value="" />
+                                }
+                                else
+                                {
+                                    <select class="form-select form-select-sm" name="team">
+                                        <option value="">-- Team wählen --</option>
+                                        @foreach (var t in F1TeamsHelper.Teams)
+                                        {
+                                            <option value="@t.Name">@t.Name</option>
+                                        }
+                                    </select>
+                                }
                             </td>
                             <td>
                                 <select class="form-select form-select-sm js-reserve-toggle" name="isReserveDriver" data-target="reserve-for-new">

@@ -246,7 +246,12 @@ namespace Erdi_ERC.Controllers
                 }
             }
 
-            var normalizedTeam = team?.Trim() ?? "";
+            // Team-Modus: Sobald die Liga Teams hat, ist die Teams-Seite der einzige
+            // Schreiber des Text-Caches — Formular-Eingaben werden hier ignoriert.
+            var hasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == leagueId);
+            var normalizedTeam = hasTeams
+                ? (entity.RowId > 0 ? (entity.Team ?? "") : "")
+                : (team?.Trim() ?? "");
 
             if (isReserveDriver && !string.IsNullOrWhiteSpace(normalizedReserveFor))
             {
@@ -269,7 +274,7 @@ namespace Erdi_ERC.Controllers
                     return RedirectToAction("EditLeague", "AdminLeagueManagement", new { id = leagueId });
                 }
 
-                if (!string.IsNullOrWhiteSpace(reserveForStanding.Team))
+                if (!hasTeams && !string.IsNullOrWhiteSpace(reserveForStanding.Team))
                 {
                     normalizedTeam = reserveForStanding.Team.Trim();
                 }
@@ -278,12 +283,13 @@ namespace Erdi_ERC.Controllers
             var oldName = entity.Driver?.Trim() ?? string.Empty;
             entity.Position = position;
             entity.Driver = normalizedDriver;
-            entity.Team = normalizedTeam;
+            entity.Team = isReserveDriver && hasTeams ? "" : normalizedTeam;
             entity.DriverNumber = driverNumber;
             // Punkte/Siege werden aus den Rennen abgeleitet (read-only in der UI);
             // nur die manuelle Korrektur wird hier übernommen.
             entity.PointsAdjustment = pointsAdjustment;
             entity.IsReserveDriver = isReserveDriver;
+            if (isReserveDriver) entity.TeamId = null;
             entity.ReserveForDriver = isReserveDriver ? normalizedReserveFor : null;
 
             await _db.SaveChangesAsync();
@@ -362,6 +368,8 @@ namespace Erdi_ERC.Controllers
             var league = await _db.Leagues.AnyAsync(l => l.Id == leagueId);
             if (!league) return NotFound();
 
+            var hasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == leagueId);
+
             if (string.IsNullOrWhiteSpace(bulk))
             {
                 TempData["AdminMessage"] = "Keine Fahrer eingegeben.";
@@ -415,7 +423,7 @@ namespace Erdi_ERC.Controllers
                 }
 
                 var team = string.Empty;
-                if (parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2]))
+                if (!hasTeams && parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2]))
                 {
                     var matched = Helpers.F1TeamsHelper.GetTeamByName(parts[2].Trim());
                     if (matched is not null) team = matched.Name;
@@ -611,6 +619,7 @@ namespace Erdi_ERC.Controllers
                 }
             }
 
+            var sourceHasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == source.Id);
             var nextPosition = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id) + 1;
 
             _db.DriverStandings.Add(new DriverStanding
@@ -618,7 +627,7 @@ namespace Erdi_ERC.Controllers
                 LeagueId = target.Id,
                 Position = nextPosition,
                 Driver = name,
-                Team = row.Team ?? string.Empty,
+                Team = sourceHasTeams ? string.Empty : (row.Team ?? string.Empty),
                 DriverNumber = numberToUse,
                 Points = 0,
                 Wins = 0,
@@ -665,6 +674,8 @@ namespace Erdi_ERC.Controllers
                 .ToListAsync();
             var byRowId = existing.ToDictionary(s => s.RowId);
             var deleteSet = (deleteRowIds ?? Array.Empty<int>()).ToHashSet();
+            // Team-Modus: Formular-Teamtext ignorieren, Team-Pflege bleibt auf der Teams-Seite.
+            var hasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == leagueId);
 
             var n = driver?.Length ?? 0;
 
@@ -745,7 +756,19 @@ namespace Erdi_ERC.Controllers
                 }
 
                 entity.Driver = name;
-                entity.Team = (team?.ElementAtOrDefault(i) ?? string.Empty).Trim();
+                if (hasTeams)
+                {
+                    // Bestehende Team-Zuordnung bleibt; Ersatzfahrer verlieren TeamId + Text.
+                    if (isReserve)
+                    {
+                        entity.TeamId = null;
+                        entity.Team = string.Empty;
+                    }
+                }
+                else
+                {
+                    entity.Team = (team?.ElementAtOrDefault(i) ?? string.Empty).Trim();
+                }
                 entity.DriverNumber = ParseInt(driverNumber?.ElementAtOrDefault(i));
                 entity.PointsAdjustment = ParsePoints(pointsAdjustment?.ElementAtOrDefault(i));
                 entity.IsReserveDriver = isReserve;

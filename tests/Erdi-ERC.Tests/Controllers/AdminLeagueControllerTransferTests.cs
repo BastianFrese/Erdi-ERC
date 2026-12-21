@@ -76,6 +76,35 @@ public class AdminLeagueControllerTransferTests
     }
 
     [Fact]
+    public async Task TransferStanding_fromTeamLeague_clearsTeamAndTeamId()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.Leagues.Add(new League { Id = "l2", Name = "Liga 2" });
+        var team = new Team { LeagueId = "l1", Name = "Boxenluder" };
+        ctx.Db.Teams.Add(team);
+        ctx.Db.SaveChanges();
+        var row = new DriverStanding
+        {
+            LeagueId = "l1",
+            Position = 1,
+            Driver = "Max",
+            Team = "Boxenluder",
+            TeamId = team.Id
+        };
+        ctx.Db.DriverStandings.Add(row);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        await ctrl.TransferStanding(row.RowId, "l2");
+
+        using var verify = ctx.NewContext();
+        var moved = await verify.DriverStandings.SingleAsync(s => s.LeagueId == "l2" && s.Driver == "Max");
+        Assert.Null(moved.TeamId);
+        Assert.Equal(string.Empty, moved.Team);
+    }
+
+    [Fact]
     public async Task TransferStanding_duplicateNameInTarget_aborts()
     {
         using var ctx = new SqliteTestContext();
