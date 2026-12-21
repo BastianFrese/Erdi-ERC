@@ -875,7 +875,7 @@ namespace Erdi_ERC.Controllers
         {
             if (string.IsNullOrWhiteSpace(leagueId) || string.IsNullOrWhiteSpace(track))
             {
-                TempData["RaceError"] = "Liga und Strecke sind erforderlich.";
+                TempData["RaceError"] = "Bitte trage eine Strecke ein.";
                 return RedirectToAction(nameof(EnterRace), new { leagueId });
             }
 
@@ -967,7 +967,7 @@ namespace Erdi_ERC.Controllers
         {
             if (string.IsNullOrWhiteSpace(leagueId) || string.IsNullOrWhiteSpace(track))
             {
-                TempData["RaceError"] = "Liga und Strecke sind erforderlich.";
+                TempData["RaceError"] = "Bitte trage eine Strecke ein.";
                 return RedirectToAction(nameof(EditRace), new { rowId });
             }
 
@@ -1297,7 +1297,7 @@ namespace Erdi_ERC.Controllers
                     if (string.IsNullOrWhiteSpace(mainName))
                     {
                         TempData["RaceError"] =
-                            $"Gast '{guestName}' braucht einen Liga-Hauptfahrer — oder explizit \"(kein Hauptfahrer)\" als Sentinel setzen.";
+                            $"Bitte wähle aus, für welchen Fahrer der Gast '{guestName}' fährt.";
                         return true;
                     }
 
@@ -1310,7 +1310,7 @@ namespace Erdi_ERC.Controllers
                             var hint = match.Suggestions.Count > 0
                                 ? $" Meinten Sie vielleicht '{match.Suggestions[0].GamerTag}'?"
                                 : " Bitte zuerst in der Fahrerverwaltung registrieren.";
-                            TempData["RaceError"] = $"Gast '{guestName}' ist kein bekannter Fahrer.{hint}";
+                            TempData["RaceError"] = $"Der Gast '{guestName}' ist kein registrierter Fahrer.{hint}";
                             return true;
                         }
                         continue;
@@ -1323,19 +1323,19 @@ namespace Erdi_ERC.Controllers
                         var hint = matchFull.Suggestions.Count > 0
                             ? $" Meinten Sie vielleicht '{matchFull.Suggestions[0].GamerTag}'?"
                             : " Bitte zuerst in der Fahrerverwaltung registrieren.";
-                        TempData["RaceError"] = $"Gast '{guestName}' ist kein bekannter Fahrer.{hint}";
+                        TempData["RaceError"] = $"Der Gast '{guestName}' ist kein registrierter Fahrer.{hint}";
                         return true;
                     }
 
                     if (!mainDrivers.Contains(mainName))
                     {
-                        TempData["RaceError"] = $"Gast '{guestName}' wurde dem Hauptfahrer '{mainName}' zugeordnet — '{mainName}' ist in dieser Liga kein Stammfahrer.";
+                        TempData["RaceError"] = $"'{mainName}' ist kein Stammfahrer in dieser Liga. Bitte wähle für den Gast '{guestName}' einen anderen Fahrer.";
                         return true;
                     }
 
                     if (string.Equals(mainName, guestName, StringComparison.OrdinalIgnoreCase))
                     {
-                        TempData["RaceError"] = $"Gast '{guestName}' kann nicht sich selbst als Hauptfahrer haben.";
+                        TempData["RaceError"] = "Ein Gastfahrer kann nicht für sich selbst fahren.";
                         return true;
                     }
                 }
