@@ -76,6 +76,10 @@ namespace Erdi_ERC.Controllers
             IActionResult Fail(string message)
             {
                 TempData["AdminMessage"] = message;
+                // Eingaben für das Neues-Team-Formular erhalten, damit bei einem Fehler nichts neu getippt werden muss.
+                TempData["TeamFormName"] = name ?? string.Empty;
+                TempData["TeamFormDriver1"] = driver1 ?? string.Empty;
+                TempData["TeamFormDriver2"] = driver2 ?? string.Empty;
                 return RedirectToAction(nameof(Teams), new { leagueId });
             }
 

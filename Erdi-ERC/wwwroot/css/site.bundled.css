@@ -3548,6 +3548,19 @@ letter-spacing: 0;
 details.adm-panel > summary { list-style: none; }
 details.adm-panel > summary::-webkit-details-marker { display: none; }
 .league-driver-row > details > summary { flex-wrap: wrap; }
+/* Admin: aufklappbare Hilfe-/Tutorial-Kästen */
+.adm-help {
+border: 1px dashed var(--rule-strong);
+border-radius: 3px;
+padding: .55rem .85rem;
+background: rgba(128, 128, 128, .06);
+font-size: .9rem;
+}
+.adm-help > summary { cursor: pointer; font-weight: 600; }
+.adm-help > summary::-webkit-details-marker { display: none; }
+.adm-help[open] > summary { margin-bottom: .35rem; }
+.adm-help ol, .adm-help ul { margin: .25rem 0 .4rem 1.15rem; padding: 0; line-height: 1.55; }
+.adm-help p { margin: .25rem 0; }
 /* =====================================================================
 07 · UTILITIES
 ===================================================================== */

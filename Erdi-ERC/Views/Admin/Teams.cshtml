@@ -27,6 +27,10 @@
     }
 
     var freeDrivers = DriverOptionsFor(null);
+    // Nach einem Fehler die zuletzt eingegebenen Werte wieder vorbelegen.
+    var draftName = TempData["TeamFormName"] as string ?? string.Empty;
+    var draftDriver1 = TempData["TeamFormDriver1"] as string ?? string.Empty;
+    var draftDriver2 = TempData["TeamFormDriver2"] as string ?? string.Empty;
 }
 
 <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
@@ -37,6 +41,16 @@
         Weiter: Rennen eintragen →
     </a>
 </div>
+
+<details class="adm-help mb-3">
+    <summary><i class="bi bi-question-circle me-1"></i>So bildest du ein Team (3 Schritte)</summary>
+    <ol>
+        <li>Einen <strong>Teamnamen</strong> ausdenken, z. B. „Boxenluder".</li>
+        <li><strong>Fahrer 1</strong> und <strong>Fahrer 2</strong> auswählen.</li>
+        <li>Auf <strong>„Team anlegen"</strong> klicken.</li>
+    </ol>
+    <p class="small text-muted mb-0">Jeder Fahrer kann nur in einem Team sein. Das Auto wird erst beim Eintragen des Rennens gewählt.</p>
+</details>
 
 <div class="adm-panel mb-4" id="team-neu">
     <div class="adm-panel__head">
@@ -61,7 +75,7 @@
                 <input type="hidden" name="leagueId" value="@Model.Id" />
                 <div class="col-md-4">
                     <label class="form-label" for="newTeamName">Name des Teams</label>
-                    <input class="form-control" id="newTeamName" name="name" placeholder="z. B. Boxenluder" required maxlength="128" />
+                    <input class="form-control" id="newTeamName" name="name" placeholder="z. B. Boxenluder" value="@draftName" required maxlength="128" />
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="newTeamDriver1">Fahrer 1</label>
@@ -69,7 +83,7 @@
                         <option value="">— bitte wählen —</option>
                         @foreach (var d in freeDrivers)
                         {
-                            <option value="@d">@d</option>
+                            <option value="@d" selected="@(string.Equals(d, draftDriver1, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@d</option>
                         }
                     </select>
                 </div>
@@ -79,7 +93,7 @@
                         <option value="">— bitte wählen —</option>
                         @foreach (var d in freeDrivers)
                         {
-                            <option value="@d">@d</option>
+                            <option value="@d" selected="@(string.Equals(d, draftDriver2, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@d</option>
                         }
                     </select>
                 </div>

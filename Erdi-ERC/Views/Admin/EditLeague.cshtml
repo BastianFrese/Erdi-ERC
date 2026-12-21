@@ -97,6 +97,14 @@
                 </form>
             </div>
             <div class="card-body border-bottom py-2">
+                <details class="adm-help mb-2">
+                    <summary><i class="bi bi-question-circle me-1"></i>So trägst du einen Fahrer ein</summary>
+                    <ol>
+                        <li>Oben im Kasten „Neuen Fahrer hinzufügen" den <strong>Namen</strong> eintragen.</li>
+                        <li><strong>Startnummer</strong> ist freiwillig; „Ersatzfahrer?" nur bei Ersatzfahrern auf „Ja" stellen.</li>
+                        <li>Unten auf <strong>„Fahrer speichern"</strong> klicken.</li>
+                    </ol>
+                </details>
                 <p class="small text-muted mb-0">
                     Trage jeden Fahrer einmal ein. Klicke auf einen Fahrer, um ihn zu bearbeiten.
                     @if (isTeamLeague)
@@ -293,6 +301,15 @@
 
     @* ===================== TAB: RENNEN ===================== *@
     <section data-league-pane="rennen" id="pane-rennen" role="tabpanel" hidden>
+        <details class="adm-help mb-3">
+            <summary><i class="bi bi-question-circle me-1"></i>So trägst du ein Rennen ein</summary>
+            <ol>
+                <li>Auf <strong>„Renn-Ergebnis eintragen"</strong> klicken.</li>
+                <li>Datum, Strecke und die Platzierungen eintragen (Platz 1 = Sieger).</li>
+                <li>Wer nicht ins Ziel kam, wird bei „Nicht ins Ziel" angekreuzt.</li>
+                <li>Für jedes Team das Auto wählen und das Ergebnis speichern.</li>
+            </ol>
+        </details>
         <div class="card mb-4 shadow-sm league-page-surface">
             <div class="card-header d-flex justify-content-between align-items-center gap-2">
                 <strong>Rennen</strong>

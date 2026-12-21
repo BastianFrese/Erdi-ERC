@@ -308,10 +308,11 @@ namespace Erdi_ERC.Controllers
             }
             catch (Exception ex)
             {
-                TempData["AdminMessage"] = $"Fehler beim Speichern: {ex.Message}";
+                _logger.LogError(ex, "UpdateLeague für {LeagueId} fehlgeschlagen.", id);
+                TempData["AdminMessage"] = "Speichern hat nicht geklappt. Bitte prüfe deine Eingaben und versuche es noch einmal.";
             }
 
-            return RedirectToAction(nameof(EditLeague), new { id });
+            return RedirectToAction(nameof(EditLeague), null, new { id }, "einstellungen");
         }
 
         [HttpPost, ValidateAntiForgeryToken]

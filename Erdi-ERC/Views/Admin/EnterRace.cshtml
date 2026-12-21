@@ -111,18 +111,34 @@
 
 <div class="adm-dashboard">
 
-    <div>
+    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
         <a class="btn btn-outline-secondary btn-sm" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id">
             ← Zurück zur Liga
         </a>
+        <a class="btn btn-outline-secondary btn-sm" asp-controller="Admin" asp-action="Guide">
+            <i class="bi bi-question-circle me-1"></i>Anleitung
+        </a>
     </div>
+
+    <details class="adm-help">
+        <summary><i class="bi bi-question-circle me-1"></i>So trägst du ein Rennen ein (4 Schritte)</summary>
+        <ol>
+            <li><strong>Rennen:</strong> Datum und Strecke eintragen.</li>
+            <li><strong>Ergebnis:</strong> Platz 1 = Sieger. Nur Fahrer eintragen, die ins Ziel kamen — Ausfälle bei „Nicht ins Ziel" ankreuzen.</li>
+            <li><strong>Auto je Team:</strong> Für jedes Team das gefahrene Auto wählen.</li>
+            <li><strong>Prüfen &amp; Speichern:</strong> Vorschau kontrollieren und „Ergebnis speichern" klicken.</li>
+        </ol>
+        <p class="small text-muted mb-0">Pflicht sind nur Datum, Strecke und die Platzierungen. Alles andere ist freiwillig.</p>
+    </details>
 
     @if (TempData["RaceError"] is string raceError)
     {
-        <div class="adm-alert" style="border-color:rgba(255,107,107,.3);background:rgba(255,107,107,.08);color:#ffc0c0;">
+        <div class="adm-alert" role="alert">
             <i class="bi bi-exclamation-triangle-fill"></i> @raceError
         </div>
     }
+
+    <div id="raceFormError" class="adm-alert" role="alert" hidden></div>
 
     <div class="adm-panel">
         <div class="adm-panel__head">
@@ -933,10 +949,24 @@
                 select.addEventListener('change', syncDisabledOptions);
             }
 
+            const formError = document.getElementById('raceFormError');
+            const showFormError = (message, focusEl) => {
+                if (formError) {
+                    formError.textContent = message;
+                    formError.hidden = false;
+                    formError.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                }
+                if (focusEl) focusEl.focus();
+            };
+            const clearFormError = () => { if (formError) formError.hidden = true; };
+            form.addEventListener('input', clearFormError);
+            form.addEventListener('change', clearFormError);
+
             form.addEventListener('submit', (event) => {
+                clearFormError();
                 if (hasDuplicateSelection()) {
                     event.preventDefault();
-                    alert('Jeder Fahrer darf nur einmal in den Positionen ausgewählt werden.');
+                    showFormError('Jeder Fahrer darf nur einmal in den Positionen ausgewählt werden.');
                     syncDisabledOptions();
                     return;
                 }
@@ -944,8 +974,9 @@
                 const conflict = hasReserveMainConflict();
                 if (conflict) {
                     event.preventDefault();
-                    alert(`Reservefahrer '${conflict.reserve}' und Hauptfahrer '${conflict.main}' dürfen nicht gleichzeitig im selben Rennen eingetragen sein.`);
+                    showFormError(`Reservefahrer '${conflict.reserve}' und Hauptfahrer '${conflict.main}' dürfen nicht gleichzeitig im selben Rennen eingetragen sein.`);
                     syncDisabledOptions();
+                    return;
                 }
 
                 // Pflicht: jeder Gastfahrer braucht einen Liga-Hauptfahrer.
@@ -953,8 +984,7 @@
                 for (const sel of guestSelects) {
                     if (!sel.value || !sel.value.trim()) {
                         event.preventDefault();
-                        sel.focus();
-                        alert('Jeder Gastfahrer braucht einen Liga-Hauptfahrer (Pflicht-Zuordnung).');
+                        showFormError('Jeder Gastfahrer braucht einen Hauptfahrer. Bitte wähle unten bei „Gastfahrer" aus, für wen der Gast fährt.', sel);
                         return;
                     }
                 }
