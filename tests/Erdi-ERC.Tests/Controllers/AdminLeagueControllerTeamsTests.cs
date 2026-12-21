@@ -1,4 +1,4 @@
-using Erdi_ERC.Controllers;
+﻿using Erdi_ERC.Controllers;
 using Erdi_ERC.Models;
 using Erdi_ERC.Options;
 using Erdi_ERC.Services;
@@ -70,6 +70,7 @@ public class AdminLeagueControllerTeamsTests
         var redirect = Assert.IsType<RedirectToActionResult>(result);
         Assert.Equal("Teams", redirect.ActionName);
         Assert.Equal("l1", redirect.RouteValues!["leagueId"]);
+        Assert.Equal("Team 'Boxenluder' gespeichert.", ctrl.TempData["AdminMessage"]);
 
         using var verify = ctx.NewContext();
         var team = await verify.Teams.SingleAsync(t => t.LeagueId == "l1");
@@ -98,7 +99,7 @@ public class AdminLeagueControllerTeamsTests
 
         var redirect = Assert.IsType<RedirectToActionResult>(result);
         Assert.Equal("Teams", redirect.ActionName);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Ein Team besteht aus genau zwei Fahrern.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s =>
@@ -121,7 +122,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, "Team", "Max", " max ");
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Ein Team braucht zwei verschiedene Fahrer. Bitte wähle zwei unterschiedliche Fahrer.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
@@ -145,8 +146,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, "Zweites Team", "Max", "Lewis");
 
         Assert.IsType<RedirectToActionResult>(result);
-        var msg = ctrl.TempData["AdminMessage"] as string;
-        Assert.NotNull(msg);
+        Assert.Equal("Dieser Fahrer ist schon in einem Team: Max.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.Equal(1, await verify.Teams.CountAsync());
         var maxRow = await verify.DriverStandings.SingleAsync(s => s.RowId == max.RowId);
@@ -168,7 +168,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, "Team", "Max", "Niemand");
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Diesen Fahrer gibt es in dieser Liga nicht: Niemand.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
@@ -187,7 +187,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, "Team", "Max", "Ersatz");
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Ersatzfahrer können keinem Team zugeordnet werden: Ersatz.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
@@ -206,7 +206,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, "   ", "Max", "Lewis");
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Bitte gib dem Team einen Namen.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
@@ -225,7 +225,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, "  boxenluder ", "Max", null);
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Ein Team mit diesem Namen gibt es in dieser Liga schon. Wähle einen anderen Namen.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.Equal(1, await verify.Teams.CountAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
@@ -243,7 +243,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", null, new string('x', 129), "Max", null);
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Der Teamname darf höchstens 128 Zeichen lang sein.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync());
         Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
@@ -267,7 +267,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", second.Id, " erstes ", "Max", null);
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        Assert.Equal("Ein Team mit diesem Namen gibt es in dieser Liga schon. Wähle einen anderen Namen.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         var unchanged = await verify.Teams.SingleAsync(t => t.Id == second.Id);
         Assert.Equal("Zweites", unchanged.Name);
@@ -289,11 +289,31 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l2", null, "Boxenluder", "Max", null);
 
         Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Team 'Boxenluder' gespeichert.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.Equal(2, await verify.Teams.CountAsync(t => t.Name == "Boxenluder"));
         var team = await verify.Teams.SingleAsync(t => t.LeagueId == "l2");
         var max = await verify.DriverStandings.SingleAsync(s => s.LeagueId == "l2" && s.Driver == "Max");
         Assert.Equal(team.Id, max.TeamId);
+    }
+
+    [Fact]
+    public async Task SaveTeam_missingTeam_returnsNotFoundMessage()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        AddDriver(ctx, "l1", "Max", 1);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        var result = await ctrl.SaveTeam("l1", 999, "Neues Team", "Max", null);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Teams", redirect.ActionName);
+        Assert.Equal("Das Team wurde nicht gefunden.", ctrl.TempData["AdminMessage"]);
+        using var verify = ctx.NewContext();
+        Assert.False(await verify.Teams.AnyAsync());
+        Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
     }
 
     // ── Umbenennen / Fahrer entfernen ──────────────────────────────────────────
@@ -318,6 +338,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", team.Id, " Neu ", "Max", "Lewis");
 
         Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Team 'Neu' gespeichert.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         var updated = await verify.Teams.SingleAsync(t => t.Id == team.Id);
         Assert.Equal("Neu", updated.Name);
@@ -349,6 +370,7 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.SaveTeam("l1", team.Id, "Boxenluder", "Max", "");
 
         Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Team 'Boxenluder' gespeichert.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         var maxRow = await verify.DriverStandings.SingleAsync(s => s.RowId == max.RowId);
         var lewisRow = await verify.DriverStandings.SingleAsync(s => s.RowId == lewis.RowId);
@@ -378,6 +400,7 @@ public class AdminLeagueControllerTeamsTests
 
         var redirect = Assert.IsType<RedirectToActionResult>(result);
         Assert.Equal("Teams", redirect.ActionName);
+        Assert.Equal("Team 'Boxenluder' gelöscht.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.False(await verify.Teams.AnyAsync(t => t.Id == team.Id));
         var maxRow = await verify.DriverStandings.SingleAsync(s => s.RowId == max.RowId);
@@ -406,14 +429,28 @@ public class AdminLeagueControllerTeamsTests
         var result = await ctrl.DeleteTeam(team.Id, "l1");
 
         Assert.IsType<RedirectToActionResult>(result);
-        var msg = ctrl.TempData["AdminMessage"] as string;
-        Assert.NotNull(msg);
+        Assert.Equal("Das Team kann nicht gelöscht werden, weil es schon in Rennen gefahren ist.", ctrl.TempData["AdminMessage"]);
         using var verify = ctx.NewContext();
         Assert.True(await verify.Teams.AnyAsync(t => t.Id == team.Id));
         var maxRow = await verify.DriverStandings.SingleAsync(s => s.RowId == max.RowId);
         Assert.Equal(team.Id, maxRow.TeamId);
         Assert.Equal("Boxenluder", maxRow.Team);
         Assert.Equal(1, await verify.RaceTeamCars.CountAsync());
+    }
+
+    [Fact]
+    public async Task DeleteTeam_missingTeam_returnsNotFoundMessage()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        var result = await ctrl.DeleteTeam(999, "l1");
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Teams", redirect.ActionName);
+        Assert.Equal("Das Team wurde nicht gefunden.", ctrl.TempData["AdminMessage"]);
     }
 
     // ── GET Teams ──────────────────────────────────────────────────────────────

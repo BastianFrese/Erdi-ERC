@@ -3,7 +3,7 @@
     ViewData["Title"] = $"Teams – {Model.Name}";
     ViewData["Kicker"] = "Liga";
     ViewData["HeroTitle"] = $"Teams – {Model.Name}";
-    ViewData["HeroSubtitle"] = "Zweier-Teams der Liga anlegen, Fahrer zuordnen, umbenennen und löschen.";
+    ViewData["HeroSubtitle"] = "So einfach geht's: 1. Teamnamen ausdenken. 2. Zwei Fahrer auswählen. 3. Speichern.";
 
     var mainDrivers = Model.Standings
         .Where(s => !s.IsReserveDriver && !string.IsNullOrWhiteSpace(s.Driver))
@@ -25,12 +25,67 @@
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return mainDrivers.Where(d => !takenElsewhere.Contains(d)).ToList();
     }
+
+    var freeDrivers = DriverOptionsFor(null);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <a class="btn btn-outline-secondary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id">
         ← Zurück zur Liga
     </a>
+</div>
+
+<div class="adm-panel mb-4" id="team-neu">
+    <div class="adm-panel__head">
+        <span class="adm-panel__head-title">
+            <i class="bi bi-plus-circle me-2"></i>Neues Team
+        </span>
+    </div>
+    <div class="adm-panel__body">
+        @if (freeDrivers.Count == 0)
+        {
+            <div class="alert alert-info mb-0">
+                <p class="mb-2">Alle Fahrer sind schon in Teams. Wenn du einen neuen Fahrer brauchst, trage ihn zuerst in der Liga ein.</p>
+                <a class="btn btn-outline-primary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id" asp-fragment="standings">
+                    <i class="bi bi-person-plus me-1"></i>Fahrer eintragen
+                </a>
+            </div>
+        }
+        else
+        {
+            <form asp-controller="AdminLeague" asp-action="SaveTeam" method="post" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="leagueId" value="@Model.Id" />
+                <div class="col-md-4">
+                    <label class="form-label" for="newTeamName">Name des Teams</label>
+                    <input class="form-control" id="newTeamName" name="name" placeholder="z. B. Boxenluder" required maxlength="128" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="newTeamDriver1">Fahrer 1</label>
+                    <select class="form-select" id="newTeamDriver1" name="driver1">
+                        <option value="">— bitte wählen —</option>
+                        @foreach (var d in freeDrivers)
+                        {
+                            <option value="@d">@d</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="newTeamDriver2">Fahrer 2</label>
+                    <select class="form-select" id="newTeamDriver2" name="driver2">
+                        <option value="">— bitte wählen —</option>
+                        @foreach (var d in freeDrivers)
+                        {
+                            <option value="@d">@d</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-success w-100" type="submit">Anlegen</button>
+                </div>
+            </form>
+        }
+    </div>
 </div>
 
 @if (teams.Count == 0)
@@ -47,26 +102,28 @@ else
     {
         var members = membersByTeam.TryGetValue(team.Id, out var list) ? list : new List<string>();
         var options = DriverOptionsFor(team.Id);
-        var deletePrompt = System.Text.Json.JsonSerializer.Serialize($"Team '{team.Name}' wirklich löschen?");
+        var deletePrompt = System.Text.Json.JsonSerializer.Serialize(
+            $"Team '{team.Name}' wirklich löschen? Das lässt sich nicht rückgängig machen.");
         <div class="adm-panel mb-4">
             <div class="adm-panel__head">
                 <span class="adm-panel__head-title">
-                    <i class="bi bi-people-fill me-2"></i>@team.Name
+                    <i class="bi bi-people-fill me-2"></i>Team: @team.Name
                 </span>
             </div>
             <div class="adm-panel__body">
+                <p class="mb-2">Fahrer: @(members.Count > 0 ? string.Join(", ", members) : "noch keine")</p>
                 <form asp-controller="AdminLeague" asp-action="SaveTeam" method="post" class="row g-2 align-items-end">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="leagueId" value="@Model.Id" />
                     <input type="hidden" name="teamId" value="@team.Id" />
                     <div class="col-md-4">
-                        <label class="form-label">Teamname</label>
-                        <input class="form-control" name="name" value="@team.Name" required maxlength="128" />
+                        <label class="form-label" for="team-@(team.Id)-name">Name des Teams</label>
+                        <input class="form-control" id="team-@(team.Id)-name" name="name" value="@team.Name" placeholder="z. B. Boxenluder" required maxlength="128" />
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Fahrer 1</label>
-                        <select class="form-select" name="driver1">
-                            <option value="">—</option>
+                        <label class="form-label" for="team-@(team.Id)-driver1">Fahrer 1</label>
+                        <select class="form-select" id="team-@(team.Id)-driver1" name="driver1">
+                            <option value="">— bitte wählen —</option>
                             @foreach (var d in options)
                             {
                                 var selected = members.Count > 0 && d.Equals(members[0], StringComparison.OrdinalIgnoreCase);
@@ -75,9 +132,9 @@ else
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Fahrer 2</label>
-                        <select class="form-select" name="driver2">
-                            <option value="">—</option>
+                        <label class="form-label" for="team-@(team.Id)-driver2">Fahrer 2</label>
+                        <select class="form-select" id="team-@(team.Id)-driver2" name="driver2">
+                            <option value="">— bitte wählen —</option>
                             @foreach (var d in options)
                             {
                                 var selected = members.Count > 1 && d.Equals(members[1], StringComparison.OrdinalIgnoreCase);
@@ -86,7 +143,7 @@ else
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <button class="btn btn-primary w-100" type="submit">Speichern</button>
+                        <button class="btn btn-primary w-100" type="submit">Änderungen speichern</button>
                     </div>
                 </form>
                 <form asp-controller="AdminLeague" asp-action="DeleteTeam" method="post" class="mt-2"
@@ -94,7 +151,7 @@ else
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="leagueId" value="@Model.Id" />
                     <input type="hidden" name="teamId" value="@team.Id" />
-                    <button class="btn btn-sm btn-outline-danger" type="submit">
+                    <button class="btn btn-outline-danger" type="submit">
                         <i class="bi bi-trash me-1"></i>Team löschen
                     </button>
                 </form>
@@ -102,45 +159,3 @@ else
         </div>
     }
 }
-
-<div class="adm-panel">
-    <div class="adm-panel__head">
-        <span class="adm-panel__head-title">
-            <i class="bi bi-plus-circle me-2"></i>Neues Team
-        </span>
-    </div>
-    <div class="adm-panel__body">
-        @{ var newOptions = DriverOptionsFor(null); }
-        <form asp-controller="AdminLeague" asp-action="SaveTeam" method="post" class="row g-2 align-items-end">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="leagueId" value="@Model.Id" />
-            <div class="col-md-4">
-                <label class="form-label">Teamname</label>
-                <input class="form-control" name="name" placeholder="z. B. Boxenluder" required maxlength="128" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Fahrer 1</label>
-                <select class="form-select" name="driver1">
-                    <option value="">—</option>
-                    @foreach (var d in newOptions)
-                    {
-                        <option value="@d">@d</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Fahrer 2</label>
-                <select class="form-select" name="driver2">
-                    <option value="">—</option>
-                    @foreach (var d in newOptions)
-                    {
-                        <option value="@d">@d</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-2">
-                <button class="btn btn-success w-100" type="submit">Anlegen</button>
-            </div>
-        </form>
-    </div>
-</div>

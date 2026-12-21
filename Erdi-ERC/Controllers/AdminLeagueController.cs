@@ -85,10 +85,10 @@ namespace Erdi_ERC.Controllers
                 .ToList();
 
             if (requestedDrivers.Count > 2)
-                return Fail("Ein Team darf höchstens 2 Stammfahrer haben.");
+                return Fail("Ein Team besteht aus genau zwei Fahrern.");
 
             if (requestedDrivers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requestedDrivers.Count)
-                return Fail("Ein Fahrer kann nicht doppelt zugeordnet werden.");
+                return Fail("Ein Team braucht zwei verschiedene Fahrer. Bitte wähle zwei unterschiedliche Fahrer.");
 
             var matched = new List<DriverStanding>();
             foreach (var raw in requestedDrivers)
@@ -101,32 +101,29 @@ namespace Erdi_ERC.Controllers
                 if (standing is null)
                 {
                     if (matches.Count > 0)
-                        return Fail($"'{raw}' ist Reservefahrer und kann keinem Team zugeordnet werden.");
-                    return Fail($"Fahrer '{raw}' wurde in dieser Liga nicht gefunden.");
+                        return Fail($"Ersatzfahrer können keinem Team zugeordnet werden: {raw}.");
+                    return Fail($"Diesen Fahrer gibt es in dieser Liga nicht: {raw}.");
                 }
                 if (standing.TeamId.HasValue && standing.TeamId.Value != teamId)
-                {
-                    var other = league.Teams.FirstOrDefault(t => t.Id == standing.TeamId.Value);
-                    return Fail($"'{standing.Driver}' ist bereits im Team '{other?.Name ?? "?"}'.");
-                }
+                    return Fail($"Dieser Fahrer ist schon in einem Team: {standing.Driver}.");
                 matched.Add(standing);
             }
 
             var teamName = (name ?? string.Empty).Trim();
             if (teamName.Length == 0)
-                return Fail("Teamname darf nicht leer sein.");
+                return Fail("Bitte gib dem Team einen Namen.");
             if (teamName.Length > 128)
-                return Fail("Teamname darf höchstens 128 Zeichen haben.");
+                return Fail("Der Teamname darf höchstens 128 Zeichen lang sein.");
 
             if (league.Teams.Any(t => t.Id != (teamId ?? 0)
                     && t.Name.Trim().Equals(teamName, StringComparison.OrdinalIgnoreCase)))
-                return Fail($"Ein Team namens '{teamName}' existiert in dieser Liga bereits.");
+                return Fail("Ein Team mit diesem Namen gibt es in dieser Liga schon. Wähle einen anderen Namen.");
 
             Team team;
             if (teamId.HasValue)
             {
                 var found = league.Teams.FirstOrDefault(t => t.Id == teamId.Value);
-                if (found is null) return Fail("Team nicht gefunden.");
+                if (found is null) return Fail("Das Team wurde nicht gefunden.");
                 team = found;
             }
             else
@@ -169,13 +166,13 @@ namespace Erdi_ERC.Controllers
                 .FirstOrDefaultAsync(t => t.Id == teamId && t.LeagueId == leagueId);
             if (team is null)
             {
-                TempData["AdminMessage"] = "Team nicht gefunden.";
+                TempData["AdminMessage"] = "Das Team wurde nicht gefunden.";
                 return RedirectToAction(nameof(Teams), new { leagueId });
             }
 
             if (await _db.RaceTeamCars.AnyAsync(c => c.TeamId == teamId))
             {
-                TempData["AdminMessage"] = $"Team '{team.Name}' wird in Renn-Ergebnissen verwendet und kann nicht gelöscht werden.";
+                TempData["AdminMessage"] = "Das Team kann nicht gelöscht werden, weil es schon in Rennen gefahren ist.";
                 return RedirectToAction(nameof(Teams), new { leagueId });
             }
 
