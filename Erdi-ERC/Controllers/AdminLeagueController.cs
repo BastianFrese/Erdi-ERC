@@ -47,6 +47,150 @@ namespace Erdi_ERC.Controllers
             _staticCache.InvalidateLeagues();
         }
 
+        // ---- Teams (Zweier-Teams) ----
+        [HttpGet]
+        public async Task<IActionResult> Teams(string leagueId)
+        {
+            var league = await _db.Leagues
+                .AsNoTracking()
+                .Include(l => l.Teams)
+                .Include(l => l.Standings)
+                .FirstOrDefaultAsync(l => l.Id == leagueId);
+            if (league is null) return NotFound();
+            return View("~/Views/Admin/Teams.cshtml", league);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveTeam(
+            string leagueId, int? teamId, string name, string? driver1, string? driver2, string? driver3 = null)
+        {
+            if (string.IsNullOrWhiteSpace(leagueId)) return RedirectToAction("Index", "Admin");
+
+            var league = await _db.Leagues.AsTracking()
+                .Include(l => l.Teams)
+                .Include(l => l.Standings)
+                .FirstOrDefaultAsync(l => l.Id == leagueId);
+            if (league is null) return NotFound();
+
+            IActionResult Fail(string message)
+            {
+                TempData["AdminMessage"] = message;
+                return RedirectToAction(nameof(Teams), new { leagueId });
+            }
+
+            var requestedDrivers = new[] { driver1, driver2, driver3 }
+                .Where(d => !string.IsNullOrWhiteSpace(d))
+                .Select(d => d!.Trim())
+                .ToList();
+
+            if (requestedDrivers.Count > 2)
+                return Fail("Ein Team darf höchstens 2 Stammfahrer haben.");
+
+            if (requestedDrivers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requestedDrivers.Count)
+                return Fail("Ein Fahrer kann nicht doppelt zugeordnet werden.");
+
+            var matched = new List<DriverStanding>();
+            foreach (var raw in requestedDrivers)
+            {
+                var matches = league.Standings
+                    .Where(s => !string.IsNullOrWhiteSpace(s.Driver)
+                                && s.Driver.Trim().Equals(raw, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var standing = matches.FirstOrDefault(s => !s.IsReserveDriver);
+                if (standing is null)
+                {
+                    if (matches.Count > 0)
+                        return Fail($"'{raw}' ist Reservefahrer und kann keinem Team zugeordnet werden.");
+                    return Fail($"Fahrer '{raw}' wurde in dieser Liga nicht gefunden.");
+                }
+                if (standing.TeamId.HasValue && standing.TeamId.Value != teamId)
+                {
+                    var other = league.Teams.FirstOrDefault(t => t.Id == standing.TeamId.Value);
+                    return Fail($"'{standing.Driver}' ist bereits im Team '{other?.Name ?? "?"}'.");
+                }
+                matched.Add(standing);
+            }
+
+            var teamName = (name ?? string.Empty).Trim();
+            if (teamName.Length == 0)
+                return Fail("Teamname darf nicht leer sein.");
+
+            if (league.Teams.Any(t => t.Id != (teamId ?? 0)
+                    && t.Name.Trim().Equals(teamName, StringComparison.OrdinalIgnoreCase)))
+                return Fail($"Ein Team namens '{teamName}' existiert in dieser Liga bereits.");
+
+            Team team;
+            if (teamId.HasValue)
+            {
+                var found = league.Teams.FirstOrDefault(t => t.Id == teamId.Value);
+                if (found is null) return Fail("Team nicht gefunden.");
+                team = found;
+            }
+            else
+            {
+                team = new Team { LeagueId = leagueId };
+                _db.Teams.Add(team);
+            }
+            team.Name = teamName;
+
+            if (team.Id == 0)
+                await _db.SaveChangesAsync(); // Id für die Fahrer-Zuordnung
+
+            var matchedIds = matched.Select(m => m.RowId).ToHashSet();
+            foreach (var old in league.Standings.Where(s => s.TeamId == team.Id))
+            {
+                if (matchedIds.Contains(old.RowId)) continue;
+                old.TeamId = null;
+                old.Team = "";
+            }
+            foreach (var member in matched)
+            {
+                member.TeamId = team.Id;
+                member.Team = team.Name;
+            }
+
+            await _db.SaveChangesAsync();
+            await _audit.LogAsync("SaveTeam", "Team", team.Id.ToString(),
+                $"League={leagueId}, Name={team.Name}, Drivers={string.Join(", ", matched.Select(m => m.Driver?.Trim()))}");
+            TempData["AdminMessage"] = $"Team '{team.Name}' gespeichert.";
+            return RedirectToAction(nameof(Teams), new { leagueId });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteTeam(int teamId, string leagueId)
+        {
+            if (string.IsNullOrWhiteSpace(leagueId)) return RedirectToAction("Index", "Admin");
+
+            var team = await _db.Teams.AsTracking()
+                .FirstOrDefaultAsync(t => t.Id == teamId && t.LeagueId == leagueId);
+            if (team is null)
+            {
+                TempData["AdminMessage"] = "Team nicht gefunden.";
+                return RedirectToAction(nameof(Teams), new { leagueId });
+            }
+
+            if (await _db.RaceTeamCars.AnyAsync(c => c.TeamId == teamId))
+            {
+                TempData["AdminMessage"] = $"Team '{team.Name}' wird in Renn-Ergebnissen verwendet und kann nicht gelöscht werden.";
+                return RedirectToAction(nameof(Teams), new { leagueId });
+            }
+
+            var members = await _db.DriverStandings.AsTracking()
+                .Where(s => s.TeamId == teamId)
+                .ToListAsync();
+            foreach (var member in members)
+            {
+                member.TeamId = null;
+                member.Team = "";
+            }
+
+            _db.Teams.Remove(team);
+            await _db.SaveChangesAsync();
+            await _audit.LogAsync("DeleteTeam", "Team", teamId.ToString(), $"League={leagueId}, Name={team.Name}");
+            TempData["AdminMessage"] = $"Team '{team.Name}' gelöscht.";
+            return RedirectToAction(nameof(Teams), new { leagueId });
+        }
+
         // ---- Standings ----
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveStanding(int? rowId, string leagueId, int position, string driver, string? team, int? driverNumber, int pointsAdjustment = 0, bool isReserveDriver = false, string? reserveForDriver = null)
