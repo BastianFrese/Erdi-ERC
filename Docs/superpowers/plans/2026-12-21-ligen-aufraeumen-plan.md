@@ -30,7 +30,7 @@
 
 ---
 
-### Task B1: Archivierte Ligen aus öffentlichen Seiten und Zählern entfernen
+### Task 1: Archivierte Ligen aus öffentlichen Seiten und Zählern entfernen
 
 **Files:**
 - Modify: `Erdi-ERC/Services/HomeIndexDataService.cs` (BuildAsync, BuildLastWinnersAsync)
@@ -69,7 +69,7 @@
 
 ---
 
-### Task B2: Constructors-Gesamtwertung, CountsTowardOverall-Checkbox, Klonen aller Einstellungen
+### Task 2: Constructors-Gesamtwertung, CountsTowardOverall-Checkbox, Klonen aller Einstellungen
 
 **Files:**
 - Modify: `Erdi-ERC/Services/OverallConstructorsService.cs`
@@ -108,7 +108,7 @@
 
 ---
 
-### Task B3: Ewige Liste — gleiche Sheet-Namen, Snapshot-Aufräumen, Cache leeren
+### Task 3: Ewige Liste — gleiche Sheet-Namen, Snapshot-Aufräumen, Cache leeren
 
 **Files:**
 - Modify: `Erdi-ERC/Helpers/EwigeWorkbookHelper.cs`
@@ -135,7 +135,7 @@
 
 ---
 
-### Task B4: `CurrentSeason` ohne Punkteverlust
+### Task 4: `CurrentSeason` ohne Punkteverlust
 
 **Files:**
 - Modify: `Erdi-ERC/Controllers/AdminLeagueManagementController.cs` (`UpdateLeague`)
@@ -158,7 +158,7 @@
 
 ---
 
-### Task B5: Liga-ID umbenennen, Liga löschen, Transfer-Kapazität
+### Task 5: Liga-ID umbenennen, Liga löschen, Transfer-Kapazität
 
 **Files:**
 - Modify: `Erdi-ERC/Controllers/AdminLeagueManagementController.cs` (`RenameLeagueId`, `DeleteLeague`)
@@ -190,7 +190,7 @@
 
 ---
 
-### Task B6: Volle Suite und Abschluss
+### Task 6: Volle Suite und Abschluss
 
 - [ ] **Step 1:** `dotnet build` → keine neuen Fehler/Warnungen.
 - [ ] **Step 2:** `dotnet test tests/Erdi-ERC.Tests` → alles grün.
