@@ -131,6 +131,20 @@
         <p class="small text-muted mb-0">Pflicht sind nur Datum, Strecke und die Platzierungen. Alles andere ist freiwillig.</p>
     </details>
 
+    @if (!Model.Teams.Any())
+    {
+        <div class="adm-tip" role="status">
+            <span class="adm-tip__icon" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+            <div class="adm-tip__body">
+                <strong>Renningenieur-Tipp:</strong>
+                <span>Diese Liga hat noch keine Teams. Das Feld „Auto je Team“ erscheint automatisch, sobald du Teams angelegt hast.</span>
+            </div>
+            <div class="adm-tip__actions">
+                <a class="btn btn-sm btn-primary" asp-controller="AdminLeague" asp-action="Teams" asp-route-leagueId="@Model.Id">Teams anlegen</a>
+            </div>
+        </div>
+    }
+
     @if (TempData["RaceError"] is string raceError)
     {
         <div class="adm-alert" role="alert">

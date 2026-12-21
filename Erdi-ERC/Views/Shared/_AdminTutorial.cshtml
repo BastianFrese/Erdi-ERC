@@ -68,38 +68,39 @@
         const tutorials = {
             dashboard: {
                 steps: [
-                    { icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Ich bin dein Renningenieur. Ich zeige dir hier alles — klicke auf „Weiter“ oder mach einfach mit, was ich dir markiere.' },
-                    { icon: 'bi-trophy-fill', title: 'Liga anlegen', text: 'Hier trägst du den Namen der neuen Liga ein. Die ID lässt du leer, die wird automatisch gebaut.', selector: '#adm-league-name' },
-                    { icon: 'bi-people-fill', title: 'Alle Ligen im Blick', text: 'Hier stehen deine Ligen. Mit dem Stift öffnest du eine Liga und trägst Fahrer, Teams und Rennen ein.', selector: '#ligen .adm-league-table' },
-                    { icon: 'bi-pencil-square', title: 'Ab in die Box', text: 'Klicke bei einer Liga auf den Stift — auf der nächsten Seite geht mein Funkspruch automatisch weiter.', selector: '#ligen .adm-league-table__actions a[title="Bearbeiten"]' },
-                    { icon: 'bi-check-circle-fill', title: 'Zieleinlauf!', text: 'Stark gefahren. Über den ?-Button unten rechts rufe ich dich jederzeit wieder auf den Funk.' }
+                    { id: 'intro', icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Ich bin dein Renningenieur. Ich zeige dir hier alles — klicke auf „Weiter“ oder mach einfach mit, was ich dir markiere.' },
+                    { id: 'liga', icon: 'bi-trophy-fill', title: 'Liga anlegen', text: 'Hier trägst du den Namen der neuen Liga ein. Die ID lässt du leer, die wird automatisch gebaut.', selector: '#adm-league-name' },
+                    { id: 'ligen', icon: 'bi-people-fill', title: 'Alle Ligen im Blick', text: 'Hier stehen deine Ligen. Mit dem Stift öffnest du eine Liga und trägst Fahrer, Teams und Rennen ein.', selector: '#ligen .adm-league-table' },
+                    { id: 'bearbeiten', icon: 'bi-pencil-square', title: 'Ab in die Box', text: 'Klicke bei einer Liga auf den Stift — auf der nächsten Seite geht mein Funkspruch automatisch weiter.', selector: '#ligen .adm-league-table__actions a[title="Bearbeiten"]' },
+                    { id: 'ende', icon: 'bi-check-circle-fill', title: 'Zieleinlauf!', text: 'Stark gefahren. Über den ?-Button unten rechts rufe ich dich jederzeit wieder auf den Funk.' }
                 ]
             },
             league: {
                 steps: [
-                    { icon: 'bi-people-fill', title: 'Fahrer eintragen', text: 'Trage hier den Namen des neuen Fahrers ein. Startnummer und Ersatz sind freiwillig.', selector: '#new-driver-name' },
-                    { icon: 'bi-person-plus', title: 'Ersatzfahrer?', text: 'Nur wenn der Fahrer einspringt, stellst du das auf „Ja“ — dann wählst du, für wen er fährt.', selector: '#new-driver-reserve' },
-                    { icon: 'bi-check-circle-fill', title: 'Speichern', text: 'Mit „Fahrer speichern“ landet alles in der Liste. Bestehende Fahrer bearbeitest du per Klick auf ihre Zeile.', selector: '#standings-form button.btn-primary' },
-                    { icon: 'bi-person-plus', title: 'Teams bilden', text: 'Hier geht es zu den Teams: Name ausdenken und zwei Fahrer auswählen.', selector: 'a[href^="/AdminLeague/Teams"]' },
-                    { icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Letzte Runde: Ich wechsle für dich in den Reiter „Rennen“ — klick auf „Renn-Ergebnis eintragen“, dort geht mein Funkspruch weiter.', selector: 'a[href*="/AdminLeague/EnterRace"]' }
+                    { id: 'basis', icon: 'bi-trophy-fill', title: 'Name und Saison', text: 'Hier stehen Name und Saison der Liga. Die Saison sagt, welche Rennen in die Tabelle zählen — leer lassen heißt: alle.', selector: '#leagueCurrentSeason' },
+                    { id: 'fahrer', icon: 'bi-people-fill', title: 'Fahrer eintragen', text: 'Trage hier den Namen des neuen Fahrers ein. Startnummer und Ersatz sind freiwillig.', selector: '#new-driver-name' },
+                    { id: 'ersatz', icon: 'bi-person-plus', title: 'Ersatzfahrer?', text: 'Nur wenn der Fahrer einspringt, stellst du das auf „Ja“ — dann wählst du, für wen er fährt.', selector: '#new-driver-reserve' },
+                    { id: 'speichern', icon: 'bi-check-circle-fill', title: 'Speichern', text: 'Mit „Fahrer speichern“ landet alles in der Liste. Bestehende Fahrer bearbeitest du per Klick auf ihre Zeile.', selector: '#standings-form button.btn-primary' },
+                    { id: 'teams', icon: 'bi-person-plus', title: 'Teams bilden', text: 'Hier geht es zu den Teams: Name ausdenken und zwei Fahrer auswählen — ich springe automatisch rüber.', selector: 'a[href^="/AdminLeague/Teams"]' },
+                    { id: 'rennen', icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Letzte Runde: Ich wechsle für dich in den Reiter „Rennen“ — klick auf „Renn-Ergebnis eintragen“, dort geht mein Funkspruch weiter.', selector: 'a[href*="/AdminLeague/EnterRace"]' }
                 ]
             },
             teams: {
                 steps: [
-                    { icon: 'bi-person-vcard-fill', title: 'Teamname', text: 'Denk dir einen Namen für das Team aus, z. B. „Boxenluder“.', selector: '#newTeamName' },
-                    { icon: 'bi-people-fill', title: 'Fahrer 1', text: 'Wähle den ersten Fahrer. Angezeigt werden nur Fahrer, die noch in keinem Team sind.', selector: '#newTeamDriver1' },
-                    { icon: 'bi-people-fill', title: 'Fahrer 2', text: 'Und gleich den zweiten Fahrer dazu — ein Team besteht aus genau zwei Fahrern.', selector: '#newTeamDriver2' },
-                    { icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Alles klar zum Start: Klick auf „Team anlegen“ — fertig! Umbenennen oder löschen geht später über „Bearbeiten / Löschen“.', selector: '#team-neu button[type="submit"]' }
+                    { id: 'name', icon: 'bi-person-vcard-fill', title: 'Teamname', text: 'Denk dir einen Namen für das Team aus, z. B. „Boxenluder“.', selector: '#newTeamName' },
+                    { id: 'fahrer1', icon: 'bi-people-fill', title: 'Fahrer 1', text: 'Wähle den ersten Fahrer. Angezeigt werden nur Fahrer, die noch in keinem Team sind.', selector: '#newTeamDriver1' },
+                    { id: 'fahrer2', icon: 'bi-people-fill', title: 'Fahrer 2', text: 'Und gleich den zweiten Fahrer dazu — ein Team besteht aus genau zwei Fahrern.', selector: '#newTeamDriver2' },
+                    { id: 'anlegen', icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Alles klar zum Start: Klick auf „Team anlegen“ — fertig! Umbenennen oder löschen geht später über „Bearbeiten / Löschen“.', selector: '#team-neu button[type="submit"]' }
                 ]
             },
             race: {
                 steps: [
-                    { icon: 'bi-flag-fill', title: '1 · Datum & Strecke', text: 'Wann war das Rennen? Das Datum ist schon vorbelegt — ändere es, falls nötig.', selector: '#raceDate' },
-                    { icon: 'bi-geo-alt-fill', title: 'Strecke', text: 'Trag die Strecke ein, z. B. „Australien“.', selector: '#raceTrack' },
-                    { icon: 'bi-clipboard-data', title: '2 · Platzierungen', text: 'Platz 1 ist der Sieger. Wähle den ersten Fahrer im Ziel — Platzierung 2 kommt gleich danach.', selector: '.race-position-block .race-position-select' },
-                    { icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Ausfälle kommen nicht in die Platzierungen — klapp diesen Bereich auf und kreuze sie an.', selector: '.field-groups .field-group' },
-                    { icon: 'bi-car-front-fill', title: '3 · Auto je Team', text: 'Wähle für jedes Team das Auto, mit dem es gefahren ist. Beide Fahrer eines Teams fahren im selben Auto.', selector: '#teamCar_0' },
-                    { icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Hier siehst du die Vorschau. Stimmt alles? Dann klick auf „Ergebnis speichern“ — ab auf die Strecke!', selector: '#enterRaceForm button[type="submit"].btn-lg' }
+                    { id: 'datum', icon: 'bi-flag-fill', title: '1 · Datum & Strecke', text: 'Wann war das Rennen? Das Datum ist schon vorbelegt — ändere es, falls nötig.', selector: '#raceDate' },
+                    { id: 'strecke', icon: 'bi-geo-alt-fill', title: 'Strecke', text: 'Trag die Strecke ein, z. B. „Australien“.', selector: '#raceTrack' },
+                    { id: 'plaetze', icon: 'bi-clipboard-data', title: '2 · Platzierungen', text: 'Platz 1 ist der Sieger. Wähle den ersten Fahrer im Ziel — Platzierung 2 kommt gleich danach.', selector: '.race-position-block .race-position-select' },
+                    { id: 'dnf', icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Ausfälle kommen nicht in die Platzierungen — klapp diesen Bereich auf und kreuze sie an.', selector: '.field-groups .field-group' },
+                    { id: 'auto', icon: 'bi-car-front-fill', title: '3 · Auto je Team', text: 'Wähle für jedes Team das Auto, mit dem es gefahren ist. Beide Fahrer eines Teams fahren im selben Auto.', selector: '#teamCar_0' },
+                    { id: 'speichern', icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Hier siehst du die Vorschau. Stimmt alles? Dann klick auf „Ergebnis speichern“ — ab auf die Strecke!', selector: '#enterRaceForm button[type="submit"].btn-lg' }
                 ]
             }
         };
@@ -363,10 +364,16 @@
             }
         };
 
-        const open = () => {
+        const open = (startId) => {
             const t = tutorials[pickTutorial()] || tutorials.dashboard;
-            steps = t.steps;
+            // Schlaue Tour: Schritte ohne passendes Ziel auf dieser Seite werden automatisch übersprungen.
+            const visible = t.steps.filter(s => !s.selector || document.querySelector(s.selector));
+            steps = visible.length ? visible : t.steps;
             index = 0;
+            if (startId) {
+                const wanted = steps.findIndex(s => s.id === startId);
+                if (wanted >= 0) index = wanted;
+            }
             lastFocus = document.activeElement;
             overlay.hidden = false;
             fab.setAttribute('aria-expanded', 'true');
@@ -396,8 +403,9 @@
             nextBtn.focus();
         };
 
-        fab.addEventListener('click', open);
-        document.querySelectorAll('[data-tutorial-open]').forEach(el => el.addEventListener('click', open));
+        fab.addEventListener('click', () => open(null));
+        document.querySelectorAll('[data-tutorial-open]').forEach(el =>
+            el.addEventListener('click', () => open(el.getAttribute('data-tutorial-step'))));
         document.getElementById('admTutClose').addEventListener('click', close);
         prevBtn.addEventListener('click', () => { finishTyping(); go(-1); });
         nextBtn.addEventListener('click', () => {
@@ -429,7 +437,7 @@
             if (queued) {
                 sessionStorage.removeItem('erc.tut.queue');
                 if (queued === pickTutorial()) {
-                    setTimeout(open, 400);
+                    setTimeout(() => open(null), 400);
                 }
             }
         } catch (e) { /* sessionStorage nicht verfügbar */ }

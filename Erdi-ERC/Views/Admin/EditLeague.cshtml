@@ -56,7 +56,21 @@
 
     @if (setupSteps is not null)
     {
-        <partial name="_LeagueSetupSteps" model="setupSteps" />
+        var smartNext = setupSteps.FirstOrDefault(s => !s.IsDone);
+        if (smartNext is not null)
+        {
+            <div class="adm-tip" role="status">
+                <span class="adm-tip__icon" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+                <div class="adm-tip__body">
+                    <strong>Renningenieur-Tipp · Nächster Schritt:</strong>
+                    <span>@smartNext.Title — @smartNext.Description</span>
+                </div>
+                <div class="adm-tip__actions">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-tutorial-open data-tutorial-step="@smartNext.Key">Zeig mir wie</button>
+                    <a class="btn btn-sm btn-primary" href="@smartNext.ActionUrl">@smartNext.ActionLabel</a>
+                </div>
+            </div>
+        }
     }
 
     <ul class="nav nav-pills gap-2" id="leagueTabs" role="tablist" aria-label="Liga-Bereiche">

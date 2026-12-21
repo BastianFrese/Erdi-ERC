@@ -1513,3 +1513,17 @@ body.adm-tut-open { overflow: hidden; }
     .adm-tut-bubble__lights.is-firing span, .adm-tut-live, .adm-tut-pointer__arrow,
     .adm-tut-bubble.is-final .adm-tut-bubble__checker, .adm-tut-auto.is-done { animation: none; }
 }
+
+/* Admin: schlauer Renningenieur-Tipp */
+.adm-tip {
+    display: flex; align-items: center; gap: .75rem; flex-wrap: wrap;
+    padding: .65rem .9rem;
+    border: 1px solid var(--rule); border-left: 3px solid var(--slow); border-radius: 3px;
+    background: rgba(128, 128, 128, .06);
+    font-size: .9rem;
+}
+.adm-tip__icon { color: var(--sig-amber); font-size: 1.15rem; animation: adm-tip-ping 1.8s ease-in-out infinite; }
+@keyframes adm-tip-ping { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(1.12); } }
+.adm-tip__body { flex: 1; min-width: 200px; line-height: 1.45; }
+.adm-tip__actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .adm-tip__icon { animation: none; } }

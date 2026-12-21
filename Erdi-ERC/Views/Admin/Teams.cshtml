@@ -52,6 +52,46 @@
     <p class="small text-muted mb-0">Jeder Fahrer kann nur in einem Team sein. Das Auto wird erst beim Eintragen des Rennens gewählt.</p>
 </details>
 
+@if (mainDrivers.Count == 0)
+{
+    <div class="adm-tip" role="status">
+        <span class="adm-tip__icon" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+        <div class="adm-tip__body">
+            <strong>Renningenieur-Tipp:</strong>
+            <span>Diese Liga hat noch keine Fahrer. Trage zuerst Fahrer ein — danach kannst du hier Teams bilden.</span>
+        </div>
+        <div class="adm-tip__actions">
+            <a class="btn btn-sm btn-primary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id" asp-fragment="standings">Fahrer eintragen</a>
+        </div>
+    </div>
+}
+else if (freeDrivers.Count == 1)
+{
+    <div class="adm-tip" role="status">
+        <span class="adm-tip__icon" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+        <div class="adm-tip__body">
+            <strong>Renningenieur-Tipp:</strong>
+            <span>Nur noch ein Fahrer ist frei — für ein neues Team brauchst du zwei. Trage zuerst einen weiteren Fahrer ein.</span>
+        </div>
+        <div class="adm-tip__actions">
+            <a class="btn btn-sm btn-primary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id" asp-fragment="standings">Fahrer eintragen</a>
+        </div>
+    </div>
+}
+else if (teams.Count == 0 && freeDrivers.Count >= 2)
+{
+    <div class="adm-tip" role="status">
+        <span class="adm-tip__icon" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+        <div class="adm-tip__body">
+            <strong>Renningenieur-Tipp:</strong>
+            <span>Lege dein erstes Team an: Name ausdenken, zwei Fahrer wählen, „Team anlegen“ klicken.</span>
+        </div>
+        <div class="adm-tip__actions">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-tutorial-open data-tutorial-step="name">Zeig mir wie</button>
+        </div>
+    </div>
+}
+
 <div class="adm-panel mb-4" id="team-neu">
     <div class="adm-panel__head">
         <span class="adm-panel__head-title">

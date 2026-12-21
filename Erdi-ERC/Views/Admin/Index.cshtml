@@ -22,6 +22,20 @@
         </button>
     </details>
 
+    @if (Model.Count == 0)
+    {
+        <div class="adm-tip" role="status">
+            <span class="adm-tip__icon" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+            <div class="adm-tip__body">
+                <strong>Renningenieur-Tipp:</strong>
+                <span>Es gibt noch keine Liga. Leg unten deine erste Liga an — dann zeige ich dir Fahrer, Teams und Rennen.</span>
+            </div>
+            <div class="adm-tip__actions">
+                <button type="button" class="btn btn-sm btn-outline-primary" data-tutorial-open data-tutorial-step="liga">Zeig mir wie</button>
+            </div>
+        </div>
+    }
+
     @* ══════════════════════════════════════════════════════════════════
        KPI ROW
     ══════════════════════════════════════════════════════════════════ *@
