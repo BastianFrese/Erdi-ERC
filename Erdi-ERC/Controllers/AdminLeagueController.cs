@@ -1493,6 +1493,17 @@ namespace Erdi_ERC.Controllers
                 // RaceResultSnapshot), ein manipulierter Wert darf nicht durchrutschen.
                 PointsPercent = RacePointsFactor.Normalize(payload.Race.PointsPercent)
             };
+            // Nach DeleteRace darf das Team gelöscht worden sein (DeleteTeam prüft
+            // RaceTeamCars, die DeleteRace entfernt). Autos für nicht mehr existierende
+            // Teams dürfen nicht wiederhergestellt werden (FK_RaceTeamCars_Teams_TeamId).
+            var existingTeamIds = (await _db.Teams
+                .Where(t => t.LeagueId == leagueId)
+                .Select(t => t.Id)
+                .ToListAsync()).ToHashSet();
+
+            // Alles-oder-nichts: kein halb wiederhergestelltes Rennen, falls ein Teil scheitert.
+            await using var tx = await _db.Database.BeginTransactionAsync();
+
             _db.RaceResults.Add(restored);
             await _db.SaveChangesAsync();
 
@@ -1518,9 +1529,15 @@ namespace Erdi_ERC.Controllers
                     MainDriver = r.MainDriver
                 });
             }
+            int skippedTeamCars = 0;
             foreach (var c in payload.TeamCars)
             {
                 if (c.TeamId <= 0 || string.IsNullOrWhiteSpace(c.Car)) continue;
+                if (!existingTeamIds.Contains(c.TeamId))
+                {
+                    skippedTeamCars++;
+                    continue;
+                }
                 _db.RaceTeamCars.Add(new RaceTeamCar
                 {
                     RaceResultId = restored.RowId,
@@ -1532,11 +1549,15 @@ namespace Erdi_ERC.Controllers
             undo.IsUsed = true;
             undo.UsedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
             await RecalculateAsync(leagueId);
 
             await _audit.LogAsync("UndoDeleteRace", "RaceResult", restored.RowId.ToString(),
-                $"League={leagueId}, Track={restored.Track}, RestoredFrom=Undo#{undo.Id}");
-            TempData["AdminMessage"] = $"Rennen '{restored.Track}' wiederhergestellt. Punkte neu berechnet.";
+                $"League={leagueId}, Track={restored.Track}, RestoredFrom=Undo#{undo.Id}, SkippedTeamCars={skippedTeamCars}");
+            TempData["AdminMessage"] = skippedTeamCars > 0
+                ? $"Rennen '{restored.Track}' wiederhergestellt. Punkte neu berechnet. {skippedTeamCars} Team-Auto(s) übersprungen, weil das Team gelöscht wurde."
+                : $"Rennen '{restored.Track}' wiederhergestellt. Punkte neu berechnet.";
             return RedirectToAction("EditLeague", "AdminLeagueManagement", new { id = leagueId });
         }
 

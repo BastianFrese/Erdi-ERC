@@ -229,4 +229,69 @@ public class AdminLeagueControllerRaceTeamCarTests
             c => { Assert.Equal(TeamA, c.TeamId); Assert.Equal("Mercedes", c.Car); },
             c => { Assert.Equal(TeamB, c.TeamId); Assert.Equal("Ferrari", c.Car); });
     }
+
+    [Fact]
+    public async Task UndoDeleteRace_afterTeamDeleted_skipsOrphanedTeamCar_andRestoresRaceWithFinishes()
+    {
+        using var ctx = await SeedLeagueAsync();
+
+        using (var saveDb = ctx.NewContext())
+        {
+            await BuildController(saveDb).SaveEnteredRace(
+                leagueId: "l1",
+                date: new DateTime(2026, 9, 20),
+                track: "Monza",
+                fastestLapDriver: null,
+                positions: new[] { "Alpha", "Bravo" },
+                raceTimes: new[] { "1:30.000", "1:31.000" },
+                penaltySeconds: null,
+                dnfDrivers: null,
+                reserveDrivers: null,
+                reserveMainDrivers: null,
+                teamCars: new[] { Input(TeamA, "Mercedes"), Input(TeamB, "Ferrari") });
+        }
+
+        var rowId = (await ctx.NewContext().RaceResults.AsNoTracking().SingleAsync()).RowId;
+
+        using (var deleteRaceDb = ctx.NewContext())
+        {
+            await BuildController(deleteRaceDb).DeleteRace(rowId, "l1");
+        }
+
+        // DeleteRace entfernt die RaceTeamCars — TeamA darf jetzt gelöscht werden.
+        using (var deleteTeamDb = ctx.NewContext())
+        {
+            var result = await BuildController(deleteTeamDb).DeleteTeam(TeamA, "l1");
+            Assert.IsType<RedirectToActionResult>(result);
+        }
+
+        await using (var afterDelete = ctx.NewContext())
+        {
+            Assert.False(await afterDelete.Teams.AsNoTracking().AnyAsync(t => t.Id == TeamA));
+            Assert.Empty(await afterDelete.RaceTeamCars.AsNoTracking().ToListAsync());
+        }
+
+        var undoId = (await ctx.NewContext().RaceUndoEntries.AsNoTracking().SingleAsync()).Id;
+
+        using (var undoDb = ctx.NewContext())
+        {
+            var result = await BuildController(undoDb).UndoDeleteRace(undoId);
+            Assert.IsType<RedirectToActionResult>(result);
+        }
+
+        await using var verify = ctx.NewContext();
+        var restored = await verify.RaceResults.AsNoTracking()
+            .Include(r => r.Finishes)
+            .Include(r => r.TeamCars)
+            .SingleAsync();
+        Assert.Equal(2, restored.Finishes.Count);
+        var car = Assert.Single(restored.TeamCars);
+        Assert.Equal(TeamB, car.TeamId);
+        Assert.Equal("Ferrari", car.Car);
+        Assert.False(await verify.RaceTeamCars.AsNoTracking().AnyAsync(c => c.TeamId == TeamA));
+
+        var undo = await verify.RaceUndoEntries.AsNoTracking().SingleAsync(x => x.Id == undoId);
+        Assert.True(undo.IsUsed);
+        Assert.NotNull(undo.UsedAt);
+    }
 }

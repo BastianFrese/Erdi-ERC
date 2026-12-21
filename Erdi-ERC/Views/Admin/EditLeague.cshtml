@@ -419,6 +419,9 @@
                                 </div>
                                 <div class="@(isTeamLeague ? "col-md-4" : "col-md-2")">
                                     <label class="form-label" for="reserve-for-new">Ersatz für (nur bei Ja)</label>
+                                    @* Disabled selects werden nicht gepostet — der Hidden-Fallback hält die
+                                       reserveForDriver-Arrays indexgleich zu driver[]/rowId[]. *@
+                                    <input type="hidden" name="reserveForDriver" value="" data-reserve-fallback-for="reserve-for-new" />
                                     <select class="form-select" id="reserve-for-new" name="reserveForDriver" disabled>
                                         <option value="">-- Hauptfahrer wählen --</option>
                                         @foreach (var mainDriver in mainDriverOptions)
@@ -489,6 +492,7 @@
                                     </select>
                                 </td>
                                 <td>
+                                    <input type="hidden" name="reserveForDriver" value="@(s.ReserveForDriver ?? string.Empty)" data-reserve-fallback-for="@rfId" disabled="@(s.IsReserveDriver ? "disabled" : null)" />
                                     <select class="form-select form-select-sm" id="@rfId" name="reserveForDriver" disabled="@(!s.IsReserveDriver ? "disabled" : null)">
                                         <option value="">-- Hauptfahrer wählen --</option>
                                         @foreach (var mainDriver in mainDriverOptions)
@@ -556,6 +560,12 @@
                     target.disabled = !isReserve;
                     if (!isReserve) {
                         target.value = '';
+                    }
+                    // Genau ein reserveForDriver-Wert pro Zeile posten (Reihenfolge bleibt indexgleich).
+                    const fallback = document.querySelector(`[data-reserve-fallback-for="${targetId}"]`);
+                    if (fallback) {
+                        fallback.disabled = isReserve;
+                        fallback.value = isReserve ? '' : target.value;
                     }
                 };
 
