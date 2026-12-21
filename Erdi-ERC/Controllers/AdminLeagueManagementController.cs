@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erdi_ERC.Data;
 using Erdi_ERC.Helpers;
 using Erdi_ERC.Models;
@@ -5,6 +6,7 @@ using Erdi_ERC.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Erdi_ERC.Controllers
 {
@@ -16,14 +18,16 @@ namespace Erdi_ERC.Controllers
         private readonly IStatsService _statsService;
         private readonly IAdminAuditService _audit;
         private readonly IStaticDataCache _staticCache;
+        private readonly IMemoryCache _cache;
         private readonly ILogger<AdminLeagueManagementController> _logger;
 
-        public AdminLeagueManagementController(AppDbContext db, IStatsService statsService, IAdminAuditService audit, IStaticDataCache staticCache, ILogger<AdminLeagueManagementController> logger)
+        public AdminLeagueManagementController(AppDbContext db, IStatsService statsService, IAdminAuditService audit, IStaticDataCache staticCache, IMemoryCache cache, ILogger<AdminLeagueManagementController> logger)
         {
             _db = db;
             _statsService = statsService;
             _audit = audit;
             _staticCache = staticCache;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -134,6 +138,7 @@ namespace Erdi_ERC.Controllers
 
             var source = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == sourceId);
             if (source is null) return NotFound();
 
@@ -157,9 +162,26 @@ namespace Erdi_ERC.Controllers
                 Id = finalId,
                 Name = newName.Trim(),
                 Description = source.Description,
-                SortOrder = maxSort + 1
+                SortOrder = maxSort + 1,
+                Capacity = source.Capacity,
+                DropWorstResults = source.DropWorstResults,
+                CurrentSeason = source.CurrentSeason,
+                NextSeason = source.NextSeason,
+                ApplicationsOpenForNextSeason = source.ApplicationsOpenForNextSeason,
+                CountsTowardOverall = source.CountsTowardOverall,
+                AcceptsApplications = source.AcceptsApplications
             };
             _db.Leagues.Add(newLeague);
+
+            // Teams kopieren (neue Ids), damit die Team-Zuordnung der Fahrer mitwandert.
+            var clonedTeams = source.Teams
+                .Select(t => (OldId: t.Id, NewTeam: new Team { LeagueId = finalId, Name = t.Name }))
+                .ToList();
+            foreach (var ct in clonedTeams)
+                _db.Teams.Add(ct.NewTeam);
+            if (clonedTeams.Count > 0)
+                await _db.SaveChangesAsync();
+            var teamIdMap = clonedTeams.ToDictionary(x => x.OldId, x => x.NewTeam.Id);
 
             // Roster kopieren — Punkte/Siege/Reserve-Statistik auf 0.
             foreach (var s in source.Standings.OrderBy(s => s.Position))
@@ -170,6 +192,9 @@ namespace Erdi_ERC.Controllers
                     Position = s.Position,
                     Driver = s.Driver,
                     Team = s.Team,
+                    TeamId = s.TeamId.HasValue && teamIdMap.TryGetValue(s.TeamId.Value, out var newTeamId)
+                        ? newTeamId
+                        : null,
                     DriverNumber = s.DriverNumber,
                     Points = 0,
                     Wins = 0,
@@ -192,9 +217,11 @@ namespace Erdi_ERC.Controllers
                 trackedSource.ArchivedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
                 await ExportArchivedLeagueWorkbookAsync(sourceId, archivedName);
+                _cache.Remove(StatsController.EwigeListeCacheKey);
             }
 
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("CloneLeague", "League", finalId,
                 $"From={sourceId}, Drivers={source.Standings.Count}, ArchivedSource={archiveSource}");
             TempData["AdminMessage"] = archiveSource
@@ -208,6 +235,7 @@ namespace Erdi_ERC.Controllers
         {
             var league = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .Include(l => l.Races)
                     .ThenInclude(r => r.ReserveAssignments)
                 .FirstOrDefaultAsync(l => l.Id == id);
@@ -227,7 +255,7 @@ namespace Erdi_ERC.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> UpdateLeague(string id, string name, string? description, int sortOrder = 0, int? capacity = null, int? dropWorstResults = null, string? currentSeason = null, string? nextSeason = null, bool applicationsOpenForNextSeason = false, bool countsTowardOverall = true, bool acceptsApplications = false)
+        public async Task<IActionResult> UpdateLeague(string id, string name, string? description, int sortOrder = 0, int? capacity = null, int? dropWorstResults = null, string? currentSeason = null, string? nextSeason = null, bool applicationsOpenForNextSeason = false, bool countsTowardOverall = false, bool acceptsApplications = false)
         {
             var league = await _db.Leagues.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (league is null) return NotFound();
@@ -243,6 +271,7 @@ namespace Erdi_ERC.Controllers
             // Streichresultate: 0/negativ = keine Streichung (null).
             league.DropWorstResults = dropWorstResults.HasValue && dropWorstResults.Value > 0 ? Math.Min(dropWorstResults.Value, 99) : (int?)null;
             // Aktuelle Saison (leer = alle Rennen zählen).
+            var oldCurrentSeason = league.CurrentSeason;
             league.CurrentSeason = string.IsNullOrWhiteSpace(currentSeason) ? null : currentSeason.Trim();
             // Nächste Saison (leer = keine Vorausbewerbung). Steuert Finish-Source of Truth für Saison-Bewerbungen.
             league.NextSeason = string.IsNullOrWhiteSpace(nextSeason) ? null : nextSeason.Trim();
@@ -257,9 +286,20 @@ namespace Erdi_ERC.Controllers
             {
                 await _db.SaveChangesAsync();
 
+                // Erstmals gesetzte Saison: bestehende Rennen ohne Saison-Tag übernehmen,
+                // sonst würde die Tabellen-Berechnung (Filter Season == CurrentSeason) sie
+                // still aus der Wertung werfen.
+                if (string.IsNullOrWhiteSpace(oldCurrentSeason) && !string.IsNullOrWhiteSpace(league.CurrentSeason))
+                {
+                    await _db.RaceResults
+                        .Where(r => r.LeagueId == id && r.Season == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(r => r.Season, league.CurrentSeason));
+                }
+
                 // Drop-Scores wirken auf die abgeleiteten Punkte → Tabelle neu berechnen.
                 await _statsService.RebuildLeagueStandingsAsync(id);
                 _staticCache.InvalidateLeagues();
+                _staticCache.InvalidateOverallConstructors();
                 await _audit.LogAsync("UpdateLeague", "League", id,
                     $"Name={newName}, CountsTowardOverall={league.CountsTowardOverall}, DropWorst={league.DropWorstResults}");
                 await _db.SaveChangesAsync();
@@ -335,9 +375,48 @@ namespace Erdi_ERC.Controllers
                     .Where(x => x.LeagueId == oldId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
 
-                await _db.RaceUndoEntries
+                await _db.Applications
+                    .Where(x => x.TargetLeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.TargetLeagueId, newId));
+
+                await _db.WaitlistEntries
                     .Where(x => x.LeagueId == oldId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                await _db.SeasonAwardNominations
+                    .Where(x => x.LeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                await _db.DotdVotes
+                    .Where(x => x.LeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                await _db.Teams
+                    .Where(x => x.LeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                // RaceUndo-Entries: PayloadJson trägt die alte Liga-ID im Rennen-Snapshot mit —
+                // mit umschreiben, sonst würde das Wiederherstellen in die alte ID schreiben.
+                var undoEntries = await _db.RaceUndoEntries.AsTracking()
+                    .Where(x => x.LeagueId == oldId)
+                    .ToListAsync();
+                foreach (var undo in undoEntries)
+                {
+                    undo.LeagueId = newId;
+                    try
+                    {
+                        var payload = JsonSerializer.Deserialize<RaceUndoPayload>(undo.PayloadJson);
+                        if (payload?.Race is not null)
+                        {
+                            payload.Race.LeagueId = newId;
+                            undo.PayloadJson = JsonSerializer.Serialize(payload);
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Defektes Payload bleibt unverändert; nur die Zeilen-ID wandert mit.
+                    }
+                }
 
                 await _db.LeaguePenalties
                     .Where(x => x.LeagueId == oldId)
@@ -358,6 +437,8 @@ namespace Erdi_ERC.Controllers
                 await tx.CommitAsync();
 
                 _staticCache.InvalidateLeagues();
+                _staticCache.InvalidateOverallConstructors();
+                _cache.Remove(StatsController.EwigeListeCacheKey);
                 await _audit.LogAsync("RenameLeagueId", "League", newId, $"OldId={oldId}");
                 await _db.SaveChangesAsync();
 
@@ -375,7 +456,7 @@ namespace Erdi_ERC.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteLeague(string id)
         {
-            var league = await _db.Leagues.FindAsync(id);
+            var league = await _db.Leagues.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (league is null) return NotFound();
 
             // Lösch-Schutz: Eine aktive Liga mit Daten wird per Cascade samt Fahrern, Rennen,
@@ -394,9 +475,43 @@ namespace Erdi_ERC.Controllers
                 }
             }
 
-            _db.Leagues.Remove(league);
-            await _db.SaveChangesAsync();
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                // Bewerbungen hängen per Restrict-FK an der Liga und sollen erhalten bleiben.
+                if (await _db.Applications.AnyAsync(a => a.TargetLeagueId == id))
+                {
+                    TempData["AdminMessage"] =
+                        $"„{league.Name}“ wurde NICHT gelöscht: Bewerbungen verweisen auf die Liga.";
+                    return RedirectToAction("Index", "Admin");
+                }
+
+                // Abhängige Zeilen ohne Cascade-FK explizit aufräumen, bevor die Liga fällt.
+                await _db.WaitlistEntries.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.SeasonAwardNominations.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.DotdVotes.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.RaceWeekendLegs.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.LeaguePenalties.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.DriverRoleHistories.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.CustomAchievements.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.RaceUndoEntries.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.Teams.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+
+                _db.Leagues.Remove(league);
+                await _db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                try { await tx.RollbackAsync(); } catch { }
+                _db.ChangeTracker.Clear();
+                TempData["AdminMessage"] = $"„{league.Name}“ konnte nicht gelöscht werden: {ex.Message}";
+                return RedirectToAction("Index", "Admin");
+            }
+
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
             await _audit.LogAsync("DeleteLeague", "League", id, $"Name={league.Name}, Archived={league.IsArchived}");
             TempData["AdminMessage"] = $"Liga „{league.Name}“ gelöscht.";
             return RedirectToAction("Index", "Admin");
@@ -420,6 +535,8 @@ namespace Erdi_ERC.Controllers
             league.ArchivedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
 
             await ExportArchivedLeagueWorkbookAsync(league.Id, normalizedArchivedName);
 
@@ -434,11 +551,22 @@ namespace Erdi_ERC.Controllers
             var league = await _db.Leagues.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (league is null) return NotFound();
 
+            // Archiv-Snapshot-Sheets entfernen, bevor der alte Name vergessen wird — sonst
+            // stehen sie in der Ewigen Liste doppelt neben der wieder aktiven Liga.
+            var archivedName = league.ArchivedName?.Trim();
+
             league.IsArchived = false;
             league.ArchivedName = null;
             league.ArchivedAt = null;
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
+
+            if (!string.IsNullOrWhiteSpace(archivedName))
+            {
+                DeleteArchivedLeagueWorkbookSheets(archivedName);
+            }
 
             await _audit.LogAsync("UnarchiveLeague", "League", id, "League re-opened as active");
             TempData["AdminMessage"] = $"Liga '{league.Name}' ist wieder aktiv.";
@@ -470,8 +598,9 @@ namespace Erdi_ERC.Controllers
             var legsForLeague = await _db.RaceWeekendLegs.Where(x => x.LeagueId == id).ToListAsync();
             var penalties = await _db.LeaguePenalties.Where(x => x.LeagueId == id).ToListAsync();
             var undoEntries = await _db.RaceUndoEntries.Where(x => x.LeagueId == id).ToListAsync();
+            var teams = await _db.Teams.AsTracking().Where(x => x.LeagueId == id).ToListAsync();
 
-            // Atomar: schlägt ein RemoveRange fehl, bleiben alle 5 Entitäten erhalten —
+            // Atomar: schlägt ein RemoveRange fehl, bleiben alle Entitäten erhalten —
             // ein teilweiser Clear würde inkonsistente Ligen-Stände erzeugen.
             await using var tx = await _db.Database.BeginTransactionAsync();
             try
@@ -481,6 +610,9 @@ namespace Erdi_ERC.Controllers
                 if (legsForLeague.Count > 0) _db.RaceWeekendLegs.RemoveRange(legsForLeague);
                 if (penalties.Count > 0) _db.LeaguePenalties.RemoveRange(penalties);
                 if (undoEntries.Count > 0) _db.RaceUndoEntries.RemoveRange(undoEntries);
+                // Teams mit entfernen (RaceTeamCars per Cascade) — sonst bleibt die geleerte
+                // Liga im Team-Modus.
+                if (teams.Count > 0) _db.Teams.RemoveRange(teams);
 
                 await _db.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -493,7 +625,9 @@ namespace Erdi_ERC.Controllers
                 return RedirectToAction(nameof(EditLeague), new { id });
             }
 
-            await _audit.LogAsync("ClearLeagueData", "League", id, $"Cleared all league data (Standings={standings.Count}, Races={raceResults.Count}, Legs={legsForLeague.Count}, Penalties={penalties.Count}, Undo={undoEntries.Count})");
+            _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
+            await _audit.LogAsync("ClearLeagueData", "League", id, $"Cleared all league data (Standings={standings.Count}, Races={raceResults.Count}, Legs={legsForLeague.Count}, Penalties={penalties.Count}, Undo={undoEntries.Count}, Teams={teams.Count})");
             TempData["AdminMessage"] = league.IsArchived
                 ? $"Liga '{league.Name}' wurde geleert. Archiv-Snapshot (.xlsx) wurde vorher aktualisiert."
                 : $"Liga '{league.Name}' wurde vollständig geleert und ist bereit für neue Saison-Daten.";
@@ -511,6 +645,7 @@ namespace Erdi_ERC.Controllers
             }
 
             await _statsService.RebuildLeagueStandingsAsync(id);
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("RebuildLeagueStats", "League", id, "Manual rebuild for single league");
             TempData["AdminMessage"] = $"Statistiken für Liga '{id}' wurden neu berechnet.";
 
@@ -522,24 +657,13 @@ namespace Erdi_ERC.Controllers
         public async Task<IActionResult> RebuildAllStats()
         {
             await _statsService.RebuildAllLeagueStandingsAsync();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("RebuildAllStats", "League", "*", "Manual rebuild for all leagues");
             TempData["AdminMessage"] = "Alle Liga-Statistiken wurden neu berechnet.";
             return RedirectToAction("Index", "Admin");
         }
 
         // ---- Helpers ----
-        private static string BuildWorksheetName(string value)
-        {
-            var invalid = Path.GetInvalidFileNameChars().Concat(new[] { '[', ']', '*', '?', '/', '\\', ':' }).ToHashSet();
-            var cleaned = new string((value ?? string.Empty).Where(c => !invalid.Contains(c)).ToArray()).Trim();
-            if (string.IsNullOrWhiteSpace(cleaned))
-            {
-                cleaned = "Liga";
-            }
-
-            return cleaned.Length <= 31 ? cleaned : cleaned[..31];
-        }
-
         private static string ResolveTeamForExport(League league, RaceResult race, string? driverName)
         {
             if (string.IsNullOrWhiteSpace(driverName)) return "";
@@ -619,8 +743,8 @@ namespace Erdi_ERC.Controllers
 
             using var workbook = LoadOrCreateWorkbook(workbookPath);
 
-            var driverSheetName = BuildWorksheetName($"{archivedName} - Fahrer");
-            var teamSheetName = BuildWorksheetName($"{archivedName} - Teams");
+            var driverSheetName = EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Fahrer");
+            var teamSheetName = EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Teams");
 
             if (workbook.Worksheets.Any(x => x.Name == driverSheetName))
             {
@@ -709,12 +833,71 @@ namespace Erdi_ERC.Controllers
             driverSheet.Columns().AdjustToContents();
             teamSheet.Columns().AdjustToContents();
 
-            // Nie in die laufende Datei schreiben: SaveAs direkt auf active.xlsx hinterlässt
-            // bei Abbruch eine halbe Arbeitsmappe (Vorfall 29.07.: zwei Sheets deklariert,
-            // ihre Parts fehlen, danach wirft jeder Seitenaufruf ArgumentOutOfRangeException).
-            // ClosedXML leitet das Speicherformat aus der Dateiendung ab; ".tmp" wird
-            // deshalb abgelehnt ("Extension 'tmp' is not supported"). Temporär mit
-            // .xlsx-Endung schreiben, danach auf den echten Pfad verschieben.
+            SaveWorkbookAtomically(workbook, workbookPath);
+        }
+
+        /// <summary>
+        /// Entfernt die Archiv-Snapshot-Sheets einer Liga aus der Ewigen-Liste-Arbeitsmappe.
+        /// Fehlt die Datei oder sind die Sheets nicht da, passiert nichts.
+        /// </summary>
+        private void DeleteArchivedLeagueWorkbookSheets(string archivedName)
+        {
+            var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+            var workbookPath = EwigeWorkbookHelper.GetPath(env);
+            if (!System.IO.File.Exists(workbookPath))
+            {
+                return;
+            }
+
+            var removedAny = false;
+            var emptyAfterDelete = false;
+            using (var workbook = LoadOrCreateWorkbook(workbookPath))
+            {
+                var sheetNames = new[]
+                {
+                    EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Fahrer"),
+                    EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Teams")
+                }.Distinct().ToList();
+
+                foreach (var sheetName in sheetNames)
+                {
+                    if (!workbook.Worksheets.Any(x => x.Name == sheetName))
+                    {
+                        continue;
+                    }
+
+                    workbook.Worksheet(sheetName).Delete();
+                    removedAny = true;
+                }
+
+                if (removedAny)
+                {
+                    emptyAfterDelete = workbook.Worksheets.Count == 0;
+                    if (!emptyAfterDelete)
+                    {
+                        SaveWorkbookAtomically(workbook, workbookPath);
+                    }
+                }
+            }
+
+            // ClosedXML kann eine Mappe ohne Blatt nicht speichern — war nur der Snapshot drin,
+            // ist die Datei selbst leer und wird entfernt (Stats fällt ohne Datei sauber zurück).
+            if (emptyAfterDelete)
+            {
+                System.IO.File.Delete(workbookPath);
+            }
+        }
+
+        /// <summary>
+        /// Nie in die laufende Datei schreiben: SaveAs direkt auf active.xlsx hinterlässt
+        /// bei Abbruch eine halbe Arbeitsmappe (Vorfall 29.07.: zwei Sheets deklariert,
+        /// ihre Parts fehlen, danach wirft jeder Seitenaufruf ArgumentOutOfRangeException).
+        /// ClosedXML leitet das Speicherformat aus der Dateiendung ab; ".tmp" wird
+        /// deshalb abgelehnt ("Extension 'tmp' is not supported"). Temporär mit
+        /// .xlsx-Endung schreiben, danach auf den echten Pfad verschieben.
+        /// </summary>
+        private static void SaveWorkbookAtomically(ClosedXML.Excel.XLWorkbook workbook, string workbookPath)
+        {
             var tempPath = workbookPath + ".tmp.xlsx";
             var backupPath = workbookPath + ".bak";
             workbook.SaveAs(tempPath);

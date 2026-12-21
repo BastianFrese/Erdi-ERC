@@ -111,8 +111,122 @@ public class AdminLeagueControllerGuestValidationTests
         Assert.IsType<RedirectToActionResult>(result);
         Assert.True(ctrl.TempData.ContainsKey("RaceError"));
         var msg = ctrl.TempData["RaceError"] as string;
-        Assert.NotNull(msg);
-        Assert.Contains("Hans Müller", msg!);
+        Assert.Equal(
+            "Der Gast 'Hans Müller' ist kein registrierter Fahrer. Bitte zuerst in der Fahrerverwaltung registrieren.",
+            msg);
+        Assert.Empty(ctx.Db.RaceFinishes);
+    }
+
+    [Fact]
+    public async Task SaveEnteredRace_missingTrack_returnsPlainErrorMessage()
+    {
+        using var ctx = new SqliteTestContext();
+        SeedLeagueWithStandings(ctx, "l1", ("Meier", false));
+
+        var ctrl = BuildController(ctx);
+        TestAuthHelper.AttachContext(ctrl, TestAuthHelper.CreateAdminContext("admin1", "AdminUser"));
+
+        var result = await ctrl.SaveEnteredRace(
+            leagueId: "l1",
+            date: DateTime.UtcNow,
+            track: " ",
+            fastestLapDriver: null,
+            positions: new[] { "Meier" },
+            raceTimes: null,
+            penaltySeconds: null,
+            dnfDrivers: null,
+            reserveDrivers: null,
+            reserveMainDrivers: null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Bitte trage eine Strecke ein.", ctrl.TempData["RaceError"]);
+        Assert.Empty(ctx.Db.RaceFinishes);
+    }
+
+    [Fact]
+    public async Task UpdateEnteredRace_missingTrack_returnsPlainErrorMessage()
+    {
+        using var ctx = new SqliteTestContext();
+        SeedLeagueWithStandings(ctx, "l1", ("Meier", false));
+        var existing = new RaceResult { LeagueId = "l1", Date = DateTime.UtcNow, Track = "Spa" };
+        ctx.Db.RaceResults.Add(existing);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        TestAuthHelper.AttachContext(ctrl, TestAuthHelper.CreateAdminContext("admin1", "AdminUser"));
+
+        var result = await ctrl.UpdateEnteredRace(
+            rowId: existing.RowId,
+            leagueId: "l1",
+            date: DateTime.UtcNow,
+            track: "",
+            fastestLapDriver: null,
+            positions: new[] { "Meier" },
+            raceTimes: null,
+            penaltySeconds: null,
+            dnfDrivers: null,
+            reserveDrivers: null,
+            reserveMainDrivers: null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Bitte trage eine Strecke ein.", ctrl.TempData["RaceError"]);
+    }
+
+    [Fact]
+    public async Task SaveEnteredRace_guestIsOwnMainDriver_returnsPlainErrorMessage()
+    {
+        using var ctx = new SqliteTestContext();
+        SeedLeagueWithStandings(ctx, "l1", ("Mick Schumacher", false));
+        SeedProfile(ctx, "Mick Schumacher");
+
+        var ctrl = BuildController(ctx);
+        TestAuthHelper.AttachContext(ctrl, TestAuthHelper.CreateAdminContext("admin1", "AdminUser"));
+
+        var result = await ctrl.SaveEnteredRace(
+            leagueId: "l1",
+            date: DateTime.UtcNow,
+            track: "Spa",
+            fastestLapDriver: null,
+            positions: new[] { "Mick Schumacher" },
+            raceTimes: null,
+            penaltySeconds: null,
+            dnfDrivers: null,
+            reserveDrivers: null,
+            reserveMainDrivers: null,
+            guestAssignments: new[] { new AdminLeagueController.GuestAssignmentInput { GuestName = "Mick Schumacher", MainDriver = "Mick Schumacher" } });
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Ein Gastfahrer kann nicht für sich selbst fahren.", ctrl.TempData["RaceError"]);
+        Assert.Empty(ctx.Db.RaceFinishes);
+    }
+
+    [Fact]
+    public async Task SaveEnteredRace_mainDriverNotInLeague_returnsPlainErrorMessage()
+    {
+        using var ctx = new SqliteTestContext();
+        SeedLeagueWithStandings(ctx, "l1", ("Meier", false));
+        SeedProfile(ctx, "Mick Schumacher");
+
+        var ctrl = BuildController(ctx);
+        TestAuthHelper.AttachContext(ctrl, TestAuthHelper.CreateAdminContext("admin1", "AdminUser"));
+
+        var result = await ctrl.SaveEnteredRace(
+            leagueId: "l1",
+            date: DateTime.UtcNow,
+            track: "Spa",
+            fastestLapDriver: null,
+            positions: new[] { "Mick Schumacher" },
+            raceTimes: null,
+            penaltySeconds: null,
+            dnfDrivers: null,
+            reserveDrivers: null,
+            reserveMainDrivers: null,
+            guestAssignments: new[] { new AdminLeagueController.GuestAssignmentInput { GuestName = "Mick Schumacher", MainDriver = "Fremd" } });
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(
+            "'Fremd' ist kein Stammfahrer in dieser Liga. Bitte wähle für den Gast 'Mick Schumacher' einen anderen Fahrer.",
+            ctrl.TempData["RaceError"]);
         Assert.Empty(ctx.Db.RaceFinishes);
     }
 
@@ -142,7 +256,9 @@ public class AdminLeagueControllerGuestValidationTests
             guestAssignments: new[] { new AdminLeagueController.GuestAssignmentInput { GuestName = "Mick Schumaher", MainDriver = "Meier" } });
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.True(ctrl.TempData.ContainsKey("RaceError"));
+        Assert.Equal(
+            "Der Gast 'Mick Schumaher' ist kein registrierter Fahrer. Meinten Sie vielleicht 'Mick Schumacher'?",
+            ctrl.TempData["RaceError"]);
         Assert.Empty(ctx.Db.RaceFinishes);
     }
 
@@ -269,10 +385,9 @@ public class AdminLeagueControllerGuestValidationTests
             guestAssignments: new[] { new AdminLeagueController.GuestAssignmentInput { GuestName = "Mick Schumacher", MainDriver = "" } });
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.True(ctrl.TempData.ContainsKey("RaceError"));
-        var msg = ctrl.TempData["RaceError"] as string;
-        Assert.NotNull(msg);
-        Assert.Contains("Mick Schumacher", msg!);
+        Assert.Equal(
+            "Bitte wähle aus, für welchen Fahrer der Gast 'Mick Schumacher' fährt.",
+            ctrl.TempData["RaceError"]);
         // Server-Validation schlaegt fehl: kein RaceFinish geschrieben.
         Assert.Empty(ctx.Db.RaceFinishes);
         Assert.Empty(ctx.Db.RaceGuestAssignments);
@@ -426,8 +541,9 @@ public class AdminLeagueControllerGuestValidationTests
             guestAssignments: new[] { new AdminLeagueController.GuestAssignmentInput { GuestName = "Mick Schumacher", MainDriver = "" } });
 
         Assert.IsType<RedirectToActionResult>(result);
-        Assert.True(ctrl.TempData.ContainsKey("RaceError"));
-        Assert.Contains("Mick Schumacher", (string)ctrl.TempData["RaceError"]!);
+        Assert.Equal(
+            "Bitte wähle aus, für welchen Fahrer der Gast 'Mick Schumacher' fährt.",
+            ctrl.TempData["RaceError"]);
         Assert.Empty(ctx.Db.RaceFinishes);
         Assert.Empty(ctx.Db.RaceGuestAssignments);
     }

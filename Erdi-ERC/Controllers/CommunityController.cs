@@ -162,7 +162,13 @@ namespace Erdi_ERC.Controllers
             var profiles = await _db.DriverProfiles
                 .Include(x => x.GamerTags)
                 .ToListAsync();
-            var standings = await _db.DriverStandings.ToListAsync();
+            var activeIds = await _db.Leagues
+                .Where(l => !l.IsArchived)
+                .Select(l => l.Id)
+                .ToListAsync();
+            var standings = await _db.DriverStandings
+                .Where(s => activeIds.Contains(s.LeagueId))
+                .ToListAsync();
 
             var entries = standings
                 .Where(x => x.IsReserveDriver || !string.IsNullOrWhiteSpace(x.ReserveForDriver))

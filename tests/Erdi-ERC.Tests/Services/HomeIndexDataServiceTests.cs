@@ -142,6 +142,49 @@ public class HomeIndexDataServiceTests
         Assert.Equal(50, dotd.Percent);
     }
 
+    /// <summary>Archivierte Ligen bleiben auf festen Seiten sichtbar, gehören aber nicht
+    /// auf die öffentliche Startseite: Zähler, Vorschau, nächste Termine und letzte Sieger
+    /// zählen nur aktive Ligen.</summary>
+    [Fact]
+    public async Task GetAsync_archivierteLiga_zaehltNichtInListenUndZaehlern()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.AddRange(
+            new League { Id = "aktiv", Name = "Aktiv Liga" },
+            new League { Id = "alt", Name = "Alt Liga", IsArchived = true });
+        ctx.Db.DriverStandings.AddRange(
+            new DriverStanding { LeagueId = "aktiv", Driver = "Aktiv Fahrer", Team = "A", Position = 1, Points = 25 },
+            new DriverStanding { LeagueId = "alt", Driver = "Alt Fahrer", Team = "B", Position = 1, Points = 25 });
+        ctx.Db.RaceResults.AddRange(
+            new RaceResult { LeagueId = "aktiv", Date = DateTime.Today.AddDays(-7), Track = "Monza", Winner = "Aktiv Fahrer" },
+            new RaceResult { LeagueId = "alt", Date = DateTime.Today.AddDays(-7), Track = "Spa", Winner = "Alt Fahrer" });
+        ctx.Db.RaceWeekends.Add(new RaceWeekend
+        {
+            Order = 1,
+            Track = "Silverstone",
+            DistancePercent = 100,
+            Legs = new List<RaceWeekendLeg>
+            {
+                new() { LeagueId = "aktiv", Date = DateTime.Today.AddDays(5) },
+                new() { LeagueId = "alt", Date = DateTime.Today.AddDays(4) }
+            }
+        });
+        ctx.Db.SaveChanges();
+
+        var data = await BuildService(ctx).GetAsync();
+
+        Assert.Equal(1, data.LeagueCount);
+        Assert.Equal(1, data.DriverCount);
+        Assert.Equal(1, data.RaceCount);
+        Assert.Equal(1, data.UpcomingCount);
+        Assert.Equal("aktiv", data.NextUpcomingEvent?.LeagueId);
+        var preview = Assert.Single(data.LeaguePreview);
+        Assert.Equal("aktiv", preview.Id);
+        Assert.Equal("Silverstone", preview.NextEvent?.Track);
+        var winner = Assert.Single(data.LastWinners);
+        Assert.Equal("aktiv", winner.Id);
+    }
+
     [Fact]
     public async Task GetAsync_ohneWahl_keineDotdTafel()
     {

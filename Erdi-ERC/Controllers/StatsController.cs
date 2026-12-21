@@ -53,6 +53,7 @@ namespace Erdi_ERC.Controllers
             var leagues = await _db.Leagues
                 .AsNoTracking()
                 .AsSplitQuery()
+                .Where(l => !l.IsArchived)
                 .Include(l => l.Standings)
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
@@ -66,10 +67,11 @@ namespace Erdi_ERC.Controllers
                 l.Races = l.Races.OrderByDescending(r => r.Date).ToList();
             }
 
+            var activeLeagueIds = leagues.Select(l => l.Id).ToList();
             var upcomingLegs = await _db.RaceWeekendLegs
                 .AsNoTracking()
                 .Include(l => l.Weekend)
-                .Where(l => l.Date >= DateTime.Today)
+                .Where(l => l.Date >= DateTime.Today && activeLeagueIds.Contains(l.LeagueId))
                 .OrderBy(l => l.Date)
                 .ToListAsync();
 
@@ -779,7 +781,7 @@ namespace Erdi_ERC.Controllers
 
                 var driverSheet = new EwigeListeSheetViewModel
                 {
-                    Name = $"{leagueLabel} - Fahrer",
+                    Name = EwigeWorkbookHelper.BuildSheetName($"{leagueLabel} - Fahrer"),
                     Rows = new List<List<string>> { driverHeader }
                 };
 
@@ -873,7 +875,7 @@ namespace Erdi_ERC.Controllers
 
                 var teamSheet = new EwigeListeSheetViewModel
                 {
-                    Name = $"{leagueLabel} - Teams",
+                    Name = EwigeWorkbookHelper.BuildSheetName($"{leagueLabel} - Teams"),
                     Rows = new List<List<string>> { teamHeader }
                 };
 

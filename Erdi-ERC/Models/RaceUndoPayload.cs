@@ -5,6 +5,13 @@ namespace Erdi_ERC.Models
         public RaceResultSnapshot Race { get; set; } = new();
         public List<RaceFinishSnapshot> Finishes { get; set; } = new();
         public List<RaceReserveAssignmentSnapshot> ReserveAssignments { get; set; } = new();
+        public List<RaceTeamCarSnapshot> TeamCars { get; set; } = new();
+    }
+
+    public class RaceTeamCarSnapshot
+    {
+        public int TeamId { get; set; }
+        public string Car { get; set; } = string.Empty;
     }
 
     public class RaceResultSnapshot

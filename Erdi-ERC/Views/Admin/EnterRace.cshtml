@@ -1,5 +1,6 @@
 @model Erdi_ERC.Models.League
 @using System.Text.Json
+@using Erdi_ERC.Helpers
 
 @{
     ViewData["Title"] = $"Rennen eintragen - {Model.Name}";
@@ -47,6 +48,7 @@
     var dnfPrefill = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var prefillReserveToMain = reserveToMain;
     var fastestLapPrefill = existing?.FastestLap ?? string.Empty;
+    var prefillPercent = isEdit ? existing!.PointsPercent : RacePointsFactor.Full;
 
     if (existing != null)
     {
@@ -109,30 +111,6 @@
 
 <div class="adm-dashboard">
 
-    <section class="adm-kpi-grid" style="grid-template-columns:repeat(3,1fr);">
-        <div class="adm-kpi-card" style="--kpi-color:#5b8cff;">
-            <div class="adm-kpi-card__icon"><i class="bi bi-people-fill"></i></div>
-            <div class="adm-kpi-card__body">
-                <div class="adm-kpi-card__value">@drivers.Count</div>
-                <div class="adm-kpi-card__label">Fahrer in dieser Liga</div>
-            </div>
-        </div>
-        <div class="adm-kpi-card" style="--kpi-color:#ff8a4c;">
-            <div class="adm-kpi-card__icon"><i class="bi bi-arrow-repeat"></i></div>
-            <div class="adm-kpi-card__body">
-                <div class="adm-kpi-card__value">@reserveDrivers.Count</div>
-                <div class="adm-kpi-card__label">Reservefahrer</div>
-            </div>
-        </div>
-        <div class="adm-kpi-card" style="--kpi-color:#4caf6d;">
-            <div class="adm-kpi-card__icon"><i class="bi bi-flag-fill"></i></div>
-            <div class="adm-kpi-card__body">
-                <div class="adm-kpi-card__value">22</div>
-                <div class="adm-kpi-card__label">Positions-Slots</div>
-            </div>
-        </div>
-    </section>
-
     @if (TempData["RaceError"] is string raceError)
     {
         <div class="adm-alert" style="border-color:rgba(255,107,107,.3);background:rgba(255,107,107,.08);color:#ffc0c0;">
@@ -156,30 +134,48 @@
                 }
                 <input type="hidden" name="fastestLapDriver" value="@fastestLapPrefill" />
 
-                <div class="row g-3 mb-4">
-                    <div class="col-sm-4">
-                        <label class="form-label">Datum & Uhrzeit</label>
-                        <input class="form-control" type="datetime-local" name="date" required value="@(isEdit ? existing!.Date.ToString("yyyy-MM-ddTHH:mm") : DateTime.Now.ToString("yyyy-MM-ddTHH:mm"))" />
+                <div class="adm-panel mb-4">
+                    <div class="adm-panel__head">
+                        <span class="adm-panel__head-title"><i class="bi bi-flag-fill me-2"></i>1 · Rennen</span>
                     </div>
-                    <div class="col-sm-4">
-                        <label class="form-label">Strecke</label>
-                        <input class="form-control" type="text" name="track" required placeholder="z. B. Australien" value="@(isEdit ? existing!.Track : "")" />
-                    </div>
-                    <div class="col-sm-4">
-                        <label class="form-label">Punkte-Faktor</label>
-                        @{ var prefillPercent = isEdit ? existing!.PointsPercent : RacePointsFactor.Full; }
-                        <select class="form-select" name="pointsPercent" title="Bei abgebrochenen Rennen nur einen Teil der Punkte vergeben">
-                            @foreach (var percent in RacePointsFactor.AllowedPercents)
-                            {
-                                <option value="@percent" selected="@(percent == prefillPercent ? "selected" : null)">@percent % Punkte</option>
-                            }
-                        </select>
-                        <div class="form-text">100 % = regulär gewertet. 50 % / 75 % bei Rennabbruch — die Tabelle zeigt dann Bruchteile (50 % aus 25 = 12,5).</div>
+                    <div class="adm-panel__body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="raceDate">Datum & Uhrzeit</label>
+                                <input class="form-control" id="raceDate" type="datetime-local" name="date" required value="@(isEdit ? existing!.Date.ToString("yyyy-MM-ddTHH:mm") : DateTime.Now.ToString("yyyy-MM-ddTHH:mm"))" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="raceTrack">Strecke</label>
+                                <input class="form-control" id="raceTrack" type="text" name="track" required placeholder="z. B. Australien" value="@(isEdit ? existing!.Track : "")" />
+                            </div>
+                        </div>
+                        <details class="field-group mt-3" open="@(prefillPercent != RacePointsFactor.Full ? "open" : null)">
+                            <summary>Rennen wurde vorzeitig beendet? (nur dann ändern)</summary>
+                            <div class="field-group__body">
+                                <label class="form-label" for="pointsPercent">Punkte-Faktor</label>
+                                <select class="form-select" id="pointsPercent" name="pointsPercent" title="Bei abgebrochenen Rennen nur einen Teil der Punkte vergeben">
+                                    @foreach (var percent in RacePointsFactor.AllowedPercents)
+                                    {
+                                        <option value="@percent" selected="@(percent == prefillPercent ? "selected" : null)">@percent % Punkte</option>
+                                    }
+                                </select>
+                                <p class="text-muted small mb-0 mt-2">Normal: 100 % — volle Punkte. Bei Abbruch nur 75 % oder 50 % wählen.</p>
+                            </div>
+                        </details>
                     </div>
                 </div>
 
-                <div class="border rounded p-3 mb-4">
-                    <label class="form-label small mb-1"><i class="bi bi-person-plus me-1"></i>Gastfahrer aus einer anderen Liga aufnehmen</label>
+                <div class="adm-panel mb-4">
+                    <div class="adm-panel__head">
+                        <span class="adm-panel__head-title"><i class="bi bi-clipboard-data me-2"></i>2 · Ergebnis</span>
+                    </div>
+                    <div class="adm-panel__body">
+                        <p class="text-muted small mb-3">Platz 1 ist der Sieger. Trage nur Fahrer ein, die ins Ziel gekommen sind. Für alle anderen nimmst du unten „Nicht ins Ziel".</p>
+
+                <details class="border rounded p-3 mb-4">
+                    <summary class="fw-semibold"><i class="bi bi-person-plus me-1"></i>Gastfahrer aus einer anderen Liga aufnehmen (optional)</summary>
+                    <div class="pt-3">
+                    <label class="form-label small mb-1" for="guestDriverInput">Name des Gastfahrers</label>
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         <input class="form-control form-control-sm" id="guestDriverInput" placeholder="Name eingeben…" autocomplete="off" aria-autocomplete="list" aria-controls="guest-suggestions-panel" style="min-width:240px" />
                         <button class="btn btn-sm btn-outline-info" type="button" id="addGuestBtn"><i class="bi bi-plus-lg me-1"></i>Aufnehmen</button>
@@ -189,7 +185,8 @@
                     <div id="guest-error-banner" class="alert alert-warning py-2 px-3 mt-2 mb-0 small d-none" role="alert"></div>
 
                     <div id="guestAssignmentsContainer" class="mt-3 @(guestDrivers.Count > 0 ? "" : "d-none")">
-                        <h6 class="mb-2 small text-uppercase text-info">Gast-Zuordnung (Pflicht)</h6>
+                        <h6 class="mb-1 small text-uppercase text-info">Gastfahrer war im Einsatz? (optional)</h6>
+                        <p class="text-muted small mb-2">Wähle, für welchen Stammfahrer der Gastfahrer gefahren ist.</p>
                         <div id="guestAssignmentRows">
                             @{
                                 var guestIndex = 0;
@@ -217,36 +214,13 @@
                             }
                         </div>
                     </div>
-                </div>
+                    </div>
+                </details>
 
-                @if (reserveDrivers.Count > 0)
-                {
-                    <details class="field-group mb-4" open="@(prefillReserveToMain.Count > 0 ? "open" : null)">
-                        <summary>Reserve-Zuordnung für dieses Rennen <span class="field-group__count">@reserveDrivers.Count</span></summary>
-                        <div class="field-group__body">
-                            <p class="text-muted small mb-3">Hier kannst du bei Bedarf die Zuordnung nur für dieses Rennen überschreiben. Wenn leer, gilt die Standard-Zuordnung aus der Fahrerverwaltung.</p>
-                            <div class="row g-2">
-                                @foreach (var reserveDriver in reserveDrivers)
-                                {
-                                    <input type="hidden" name="reserveDrivers" value="@reserveDriver" />
-                                    <div class="col-md-6">
-                                        <label class="form-label small">@reserveDriver fährt für</label>
-                                        <select class="form-select form-select-sm reserve-main-select" name="reserveMainDrivers" data-reserve-driver="@reserveDriver">
-                                            <option value="">-- keine Zuordnung für dieses Rennen --</option>
-                                            @foreach (var mainDriver in mainDrivers)
-                                            {
-                                                <option value="@mainDriver" selected="@(prefillReserveToMain.TryGetValue(reserveDriver, out var mapped) && string.Equals(mapped, mainDriver, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@mainDriver</option>
-                                            }
-                                        </select>
-                                    </div>
-                                }
-                            </div>
-                        </div>
-                    </details>
-                }
-
-                <div class="border rounded p-3 mb-4" style="border-color:rgba(91,140,255,.35)!important;">
-                    <h5 class="mb-2"><i class="bi bi-clipboard-data me-1"></i>CSV-Rennimport (Spiel-Export oder Telemetrie-Export)</h5>
+                <details class="border rounded p-3 mb-4">
+                    <summary class="fw-semibold"><i class="bi bi-clipboard-data me-1"></i>Ergebnis aus dem Spiel einfügen (CSV) — optional</summary>
+                    <div class="pt-3">
+                    <h5 class="mb-2">CSV-Rennimport (Spiel-Export oder Telemetrie-Export)</h5>
                     <p class="text-muted small mb-2">
                         Füge den kompletten Ergebnis-Textblock aus dem Spiel-Export hier ein und klicke auf
                         <strong>„CSV übernehmen"</strong>. Positionen, Fahrer (wo der Name bekannt ist) und die
@@ -266,7 +240,8 @@
                         <button type="button" class="btn btn-outline-info btn-sm" id="raceCsvApplyBtn"><i class="bi bi-magic me-1"></i>CSV übernehmen</button>
                         <span id="raceCsvStatus" class="small text-muted"></span>
                     </div>
-                </div>
+                    </div>
+                </details>
                 <style>
                     select.needs-driver { }
                     .race-position-block { transition: background-color .15s ease, border-color .15s ease; }
@@ -274,6 +249,8 @@
                     .race-position-block.race-drop-target { }
                     .race-sort-handle { cursor: grab; touch-action: none; }
                     .race-sort-handle:active { cursor: grabbing; }
+                    .race-fields-head { display: none; }
+                    @@media (min-width: 768px) { .race-fields-head { display: flex; } }
                 </style>
 
                 <hr />
@@ -284,12 +261,19 @@
                         <i class="bi bi-sort-numeric-down me-1"></i>Nach Zeit sortieren
                     </button>
                 </div>
-                <p class="text-muted small">Wähle den Fahrer für die jeweilige Position. Optional trägst du die <strong>Gesamt-Rennzeit</strong> des Fahrers ein (gesamt gefahrene Zeit, keine Rundenzeit) — z. B. <code>1:24:35.100</code> (h:mm:ss) oder <code>24:35.100</code> (m:ss). Eine Strafe (positive <strong>und</strong> negative Zahl) wird <strong>sofort</strong> auf die Gesamt-Rennzeit angerechnet und direkt in das <strong>Gesamtzeit</strong>-Feld übernommen — die <em>Endposition</em> basiert damit immer auf der angezeigten, korrigierten Zeit. Fahrer-Zeilen kannst du am Griff <i class="bi bi-grip-vertical"></i> per Drag &amp; Drop verschieben.</p>
+                <p class="text-muted small">Wähle für jede Position den Fahrer. Quali, Zeit und Strafe sind freiwillig. Zeilen kannst du am Griff <i class="bi bi-grip-vertical"></i> verschieben.</p>
 
                 <div class="row g-4 align-items-start">
                     <div class="col-lg-8">
+                        <div class="row g-2 mb-1 race-fields-head small text-muted">
+                            <div class="col-auto"><i class="bi bi-grip-vertical" aria-hidden="true"></i></div>
+                            <div class="col-md-3">Fahrer</div>
+                            <div class="col-md-2">Quali (optional)</div>
+                            <div class="col-md-3">Zeit (optional)</div>
+                            <div class="col-md-2">Strafe (optional)</div>
+                        </div>
                         <div class="row g-3">
-                            @for(int i = 0; i < 22; i++)
+                            @for(int i = 0; i < 8; i++)
                             {
                                 <div class="col-12 mb-3 race-position-block" data-pos="@(i+1)">
                                     <label class="form-label fw-bold"><span class="race-pos-text">Position @(i+1) (@pointsMap[i] Pkt.)</span></label>
@@ -298,7 +282,7 @@
                                             <button type="button" class="btn btn-sm btn-outline-secondary race-sort-handle" draggable="true" title="Zeile per Drag &amp; Drop verschieben — Endposition = Gesamtzeit + Strafsekunden" aria-label="Fahrer-Zeile verschieben"><i class="bi bi-grip-vertical"></i></button>
                                         </div>
                                         <div class="col-md-3">
-                                            <select class="form-select race-position-select" name="positions">
+                                            <select class="form-select race-position-select" name="positions" aria-label="Fahrer Position @(i+1)">
                                                 <option value="">-- Leer --</option>
                                                 @{ var selectedDriverForPos = posToDriver.TryGetValue(i + 1, out var pd) ? pd : null; }
                                                 @foreach (var group in driverGroups)
@@ -313,18 +297,59 @@
                                             </select>
                                         </div>
                                         <div class="col-md-2">
-                                            <input class="form-control" name="qualiPositions" type="number" min="0" max="30" step="1" placeholder="Quali" title="Startposition aus dem Qualifying (Pole = 1)" value="@(posToQuali.TryGetValue(i + 1, out var qp) ? qp.ToString() : "")" />
+                                            <input class="form-control" name="qualiPositions" type="number" min="0" max="30" step="1" placeholder="Quali" title="Startposition aus dem Qualifying (Pole = 1)" aria-label="Quali (optional)" value="@(posToQuali.TryGetValue(i + 1, out var qp) ? qp.ToString() : "")" />
                                         </div>
                                         <div class="col-md-3">
-                                            <input class="form-control race-time-input" name="raceTimes" placeholder="Gesamtzeit (z. B. 1:24:35.100)" title="Gesamt gefahrene Rennzeit des Fahrers. Formate: h:mm:ss oder m:ss" value="@(posToTime.TryGetValue(i + 1, out var pt) ? pt : "")" />
+                                            <input class="form-control race-time-input" name="raceTimes" placeholder="Gesamtzeit (z. B. 1:24:35.100)" title="Gesamt gefahrene Rennzeit des Fahrers. Formate: h:mm:ss oder m:ss" aria-label="Gesamtzeit (optional)" value="@(posToTime.TryGetValue(i + 1, out var pt) ? pt : "")" />
                                         </div>
                                         <div class="col-md-2">
-                                            <input class="form-control race-penalty-input" name="penaltySeconds" type="number" step="1" placeholder="Strafe (± Sek.)" title="Strafzeit in Sekunden. Positive Werte addieren zur Gesamtzeit, negative Werte (Minus-Strafe) ziehen Zeit ab." />
+                                            <input class="form-control race-penalty-input" name="penaltySeconds" type="number" step="1" placeholder="Strafe (± Sek.)" title="Strafzeit in Sekunden. Positive Werte addieren zur Gesamtzeit, negative Werte (Minus-Strafe) ziehen Zeit ab." aria-label="Strafe (optional)" />
                                         </div>
                                     </div>
                                 </div>
                             }
                         </div>
+                        <details class="mt-2" open="@(posToDriver.Keys.Any(k => k > 8) ? "open" : null)">
+                            <summary class="fw-semibold">Weitere Platzierungen (Platz 9–22) anzeigen</summary>
+                            <p class="small text-muted mb-2">Meistens reichen die ersten 8 Plätze. Öffne diesen Bereich, wenn mehr Fahrer ins Ziel gekommen sind.</p>
+                            <div class="row g-3">
+                                @for(int i = 8; i < 22; i++)
+                                {
+                                <div class="col-12 mb-3 race-position-block" data-pos="@(i+1)">
+                                    <label class="form-label fw-bold"><span class="race-pos-text">Position @(i+1) (@pointsMap[i] Pkt.)</span></label>
+                                    <div class="row g-2 align-items-center">
+                                        <div class="col-auto">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary race-sort-handle" draggable="true" title="Zeile per Drag &amp; Drop verschieben — Endposition = Gesamtzeit + Strafsekunden" aria-label="Fahrer-Zeile verschieben"><i class="bi bi-grip-vertical"></i></button>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <select class="form-select race-position-select" name="positions" aria-label="Fahrer Position @(i+1)">
+                                                <option value="">-- Leer --</option>
+                                                @{ var selectedDriverForPos = posToDriver.TryGetValue(i + 1, out var pd) ? pd : null; }
+                                                @foreach (var group in driverGroups)
+                                                {
+                                                    <optgroup label="@group.Label" data-group="@group.Key">
+                                                        @foreach (var driver in group.Drivers)
+                                                        {
+                                                            <option value="@driver" selected="@(string.Equals(driver, selectedDriverForPos, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@driver</option>
+                                                        }
+                                                    </optgroup>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-md-2">
+                                            <input class="form-control" name="qualiPositions" type="number" min="0" max="30" step="1" placeholder="Quali" title="Startposition aus dem Qualifying (Pole = 1)" aria-label="Quali (optional)" value="@(posToQuali.TryGetValue(i + 1, out var qp) ? qp.ToString() : "")" />
+                                        </div>
+                                        <div class="col-md-3">
+                                            <input class="form-control race-time-input" name="raceTimes" placeholder="Gesamtzeit (z. B. 1:24:35.100)" title="Gesamt gefahrene Rennzeit des Fahrers. Formate: h:mm:ss oder m:ss" aria-label="Gesamtzeit (optional)" value="@(posToTime.TryGetValue(i + 1, out var pt) ? pt : "")" />
+                                        </div>
+                                        <div class="col-md-2">
+                                            <input class="form-control race-penalty-input" name="penaltySeconds" type="number" step="1" placeholder="Strafe (± Sek.)" title="Strafzeit in Sekunden. Positive Werte addieren zur Gesamtzeit, negative Werte (Minus-Strafe) ziehen Zeit ab." aria-label="Strafe (optional)" />
+                                        </div>
+                                    </div>
+                                </div>
+                                }
+                            </div>
+                        </details>
                     </div>
 
                     <div class="col-lg-4">
@@ -335,10 +360,10 @@
                             </p>
                         </div>
                         <div class="border rounded p-3">
-                            <h5 class="mb-2">DNF</h5>
-                            <p class="text-muted small mb-3">Markiere Fahrer, die ausgefallen sind.</p>
+                            <h5 class="mb-2">Nicht ins Ziel (DNF)</h5>
+                            <p class="text-muted small mb-3">Kreuze nur Fahrer an, die das Rennen nicht beendet haben.</p>
                             <div class="field-groups">
-                                <details class="field-group" open>
+                                <details class="field-group" open="@(dnfPrefill.Any() ? "open" : null)">
                                     <summary>Stammfahrer <span class="field-group__count">@mainDrivers.Count</span></summary>
                                     <div class="field-group__list">
                                         @foreach (var driver in mainDrivers)
@@ -382,12 +407,79 @@
                     </div>
                 </div>
 
-                <hr />
+                        @if (reserveDrivers.Count > 0)
+                        {
+                            <details class="field-group mt-3" open="@(isEdit && prefillReserveToMain.Count > 0 ? "open" : null)">
+                                <summary>Ersatzfahrer war im Einsatz? (optional) <span class="field-group__count">@reserveDrivers.Count</span></summary>
+                                <div class="field-group__body">
+                                    <p class="text-muted small mb-3">Wähle, für welchen Stammfahrer der Ersatzfahrer gefahren ist. Wenn leer, gilt die Standard-Zuordnung aus der Fahrerverwaltung.</p>
+                                    <div class="row g-2">
+                                        @foreach (var reserveDriver in reserveDrivers)
+                                        {
+                                            <input type="hidden" name="reserveDrivers" value="@reserveDriver" />
+                                            <div class="col-md-6">
+                                                <label class="form-label small">@reserveDriver fährt für</label>
+                                                <select class="form-select form-select-sm reserve-main-select" name="reserveMainDrivers" data-reserve-driver="@reserveDriver">
+                                                    <option value="">-- keine Zuordnung für dieses Rennen --</option>
+                                                    @foreach (var mainDriver in mainDrivers)
+                                                    {
+                                                        <option value="@mainDriver" selected="@(prefillReserveToMain.TryGetValue(reserveDriver, out var mapped) && string.Equals(mapped, mainDriver, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@mainDriver</option>
+                                                    }
+                                                </select>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </details>
+                        }
+                    </div>
+                </div>
 
-                <div class="d-flex justify-content-end">
-                    <button type="submit" class="btn btn-primary btn-lg">
-                        <i class="bi bi-floppy-fill me-1"></i> @(isEdit ? "Änderungen speichern & Punkte neu berechnen" : "Ergebnis speichern & Punkte berechnen")
-                    </button>
+                @if (Model.Teams.Any())
+                {
+                    <div class="adm-panel mb-4">
+                        <div class="adm-panel__head">
+                            <span class="adm-panel__head-title"><i class="bi bi-car-front-fill me-2"></i>3 · Auto je Team</span>
+                        </div>
+                        <div class="adm-panel__body">
+                            <p class="text-muted small mb-3">Wähle, mit welchem Auto das Team in diesem Rennen gefahren ist. Beide Fahrer eines Teams fahren im selben Auto.</p>
+                            <div class="row g-2">
+                                @{
+                                    var teamCarIndex = 0;
+                                }
+                                @foreach (var team in Model.Teams)
+                                {
+                                    var ti = teamCarIndex++;
+                                    var prefillCar = existing?.TeamCars.FirstOrDefault(c => c.TeamId == team.Id)?.Car ?? string.Empty;
+                                    <div class="col-md-6">
+                                        <input type="hidden" name="teamCars[@ti].TeamId" value="@team.Id" />
+                                        <label class="form-label small" for="teamCar_@ti">@team.Name</label>
+                                        <select class="form-select form-select-sm" id="teamCar_@ti" name="teamCars[@ti].Car">
+                                            <option value="">— nicht erfasst —</option>
+                                            @foreach (var f1Team in F1TeamsHelper.Teams)
+                                            {
+                                                <option value="@f1Team.Name" selected="@(string.Equals(f1Team.Name, prefillCar, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@f1Team.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <div class="adm-panel mb-4">
+                    <div class="adm-panel__head">
+                        <span class="adm-panel__head-title"><i class="bi bi-clipboard-check me-2"></i>4 · Prüfen & Speichern</span>
+                    </div>
+                    <div class="adm-panel__body">
+                        <div id="racePreview" aria-live="polite" class="small mb-3"></div>
+                        <div class="d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="bi bi-floppy-fill me-1"></i> Ergebnis speichern
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </form>
         </div>
@@ -621,6 +713,7 @@
                     }
                     updateGuestDnfGroup();
                 }
+                updateRacePreview();
             };
 
             // Indizes der Gast-Zuordnungs-Pärchen nach jedem Hinzufügen/Entfernen neu schreiben,
@@ -810,6 +903,8 @@
                     check.disabled = counts.has(check.value) || reserveBlocked.has(check.value);
                     if (check.disabled) check.checked = false;
                 }
+
+                updateRacePreview();
             };
 
             const hasDuplicateSelection = () => {
@@ -1212,6 +1307,81 @@
             syncRowBaseTimes();
 
             syncDisabledOptions();
+
+            // ── Vorschau „4 · Prüfen & Speichern" ─────────────────────────────
+            // Liest nur die aktuellen Formularwerte und schreibt eine lesbare
+            // Zusammenfassung in #racePreview. Ändert keine Eingaben.
+            function updateRacePreview() {
+                const preview = document.getElementById('racePreview');
+                if (!preview || !form) return;
+
+                const trackInput = form.querySelector('input[name="track"]');
+                const dateInput = form.querySelector('input[name="date"]');
+                const track = ((trackInput && trackInput.value) || '').trim() || '—';
+                const dateRaw = ((dateInput && dateInput.value) || '').trim();
+                const date = dateRaw ? dateRaw.replace('T', ' ') : '—';
+
+                const selectedDrivers = Array.from(form.querySelectorAll('.race-position-block .race-position-select'))
+                    .map(s => (s.value || '').trim())
+                    .filter(Boolean);
+                const winner = selectedDrivers[0] || '—';
+
+                const dnf = Array.from(form.querySelectorAll('.dnf-driver-check:checked'))
+                    .map(c => (c.value || '').trim())
+                    .filter(Boolean);
+
+                const cars = [];
+                for (const sel of form.querySelectorAll('select[name$=".Car"]')) {
+                    const car = (sel.value || '').trim();
+                    if (!car) continue;
+                    const teamLabel = sel.closest('.col-md-6')?.querySelector('label');
+                    const team = teamLabel ? teamLabel.textContent.trim() : '';
+                    cars.push(team ? `${team} → ${car}` : car);
+                }
+
+                const lines = [
+                    ['Strecke', track],
+                    ['Datum', date],
+                    ['Sieger', winner],
+                    ['Ins Ziel', `${selectedDrivers.length} Fahrer`],
+                    ['Nicht ins Ziel', dnf.length ? dnf.join(', ') : '—'],
+                    ['Autos', cars.length ? cars.join('; ') : '—']
+                ];
+
+                const list = document.createElement('ul');
+                list.className = 'mb-0 ps-3';
+                for (const [label, value] of lines) {
+                    const li = document.createElement('li');
+                    const strong = document.createElement('strong');
+                    strong.textContent = label + ':';
+                    li.appendChild(strong);
+                    li.appendChild(document.createTextNode(' ' + value));
+                    list.appendChild(li);
+                }
+                preview.replaceChildren(list);
+            }
+
+            form.addEventListener('input', updateRacePreview);
+            form.addEventListener('change', updateRacePreview);
+            updateRacePreview();
+
+            // Doppelklick-Schutz: erst wenn die bestehenden Submit-Handler nicht
+            // abgelehnt haben (event.defaultPrevented), wird der Knopf gesperrt.
+            const submitButtons = Array.from(form.querySelectorAll('button[type="submit"], input[type="submit"]'));
+            for (const btn of submitButtons) btn.dataset.originalHtml = btn.innerHTML;
+            form.addEventListener('submit', (event) => {
+                if (event.defaultPrevented) return;
+                for (const btn of submitButtons) {
+                    btn.disabled = true;
+                    btn.textContent = 'Wird gespeichert …';
+                }
+            });
+            window.addEventListener('pageshow', () => {
+                for (const btn of submitButtons) {
+                    btn.disabled = false;
+                    if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml;
+                }
+            });
         })();
     </script>
 }

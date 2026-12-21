@@ -105,6 +105,10 @@
                         <div class="f1-podium-card__team" style="color: @color;">
                             @(team?.Name ?? row.Team)
                         </div>
+                        @if (!string.IsNullOrWhiteSpace(row.Car))
+                        {
+                            <div class="text-mono" style="font-size:.72rem; color: var(--ink-4);">@row.Car</div>
+                        }
                         <div class="f1-podium-card__footer">
                             <span class="f1-podium-card__time">
                                 <i class="f1-icon" data-lucide="timer"></i>
@@ -211,6 +215,10 @@
                                     else
                                     {
                                         <span class="text-mute" style="font-size:.82rem;">@row.Team</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.Car))
+                                    {
+                                        <div class="text-mono" style="font-size:.72rem; color: var(--ink-4);">@row.Car</div>
                                     }
                                 </td>
                                 <td class="text-mono" style="font-size:.8rem;">

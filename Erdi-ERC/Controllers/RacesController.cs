@@ -28,6 +28,7 @@ namespace Erdi_ERC.Controllers
         {
             var leagues = await _db.Leagues
                 .AsSplitQuery()
+                .Where(l => !l.IsArchived)
                 .Include(l => l.Standings)
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
@@ -45,8 +46,10 @@ namespace Erdi_ERC.Controllers
 
             // Geplante Renngesamtzahl pro Liga aus dem Rennkalender, damit der
             // "Round X of N"-Header den echten Saisonumfang zeigt statt X von X.
+            var activeLeagueIds = leagues.Select(l => l.Id).ToList();
             var calendarRaceCounts = await _db.RaceWeekendLegs
                 .AsNoTracking()
+                .Where(l => activeLeagueIds.Contains(l.LeagueId))
                 .GroupBy(l => l.LeagueId)
                 .Select(g => new { g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Key, x => x.Count, StringComparer.OrdinalIgnoreCase);
@@ -67,9 +70,13 @@ namespace Erdi_ERC.Controllers
 
             var league = await _db.Leagues
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
+                .Include(l => l.Races).ThenInclude(r => r.TeamCars)
+                .Include(l => l.Races).ThenInclude(r => r.GuestAssignments)
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == leagueId);
 
             if (league is null) return NotFound();
@@ -98,7 +105,7 @@ namespace Erdi_ERC.Controllers
             // Liste der berücksichtigten Ligen (für Subtitle / Banner) — Read-only, klein.
             var leagues = await _db.Leagues
                 .AsNoTracking()
-                .Where(l => l.CountsTowardOverall)
+                .Where(l => l.CountsTowardOverall && !l.IsArchived && !l.Teams.Any())
                 .OrderBy(l => l.SortOrder)
                 .ThenBy(l => l.Name)
                 .Select(l => new { l.Id, l.Name })
@@ -126,6 +133,8 @@ namespace Erdi_ERC.Controllers
             var race = await _db.RaceResults
                 .Include(r => r.Finishes)
                 .Include(r => r.ReserveAssignments)
+                .Include(r => r.TeamCars)
+                .Include(r => r.GuestAssignments)
                 .FirstOrDefaultAsync(r => r.RowId == raceId && r.LeagueId == leagueId);
 
             if (race is null) return NotFound();
@@ -142,6 +151,10 @@ namespace Erdi_ERC.Controllers
 
             var leaderMs = orderedFinishes.FirstOrDefault(f => f.RaceTimeMs.HasValue)?.RaceTimeMs;
             int[] pointMap = { 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0 };
+            var lookup = new RaceTeamLookup(league.Standings);
+
+            string ResolveCar(RaceFinish finish) =>
+                TeamStandingsHelper.ResolveCarForTeam(race, RaceTeamHelper.ResolveTeamIdForRaceDriver(lookup, race, finish.Driver)) ?? "";
 
             var rows = orderedFinishes.Select(f =>
             {
@@ -153,7 +166,8 @@ namespace Erdi_ERC.Controllers
                 {
                     Position = f.Position,
                     Driver = f.Driver,
-                    Team = RaceTeamHelper.ResolveTeamForRaceDriver(league.Standings, race, f.Driver) ?? "",
+                    Team = RaceTeamHelper.ResolveTeamForRaceDriver(lookup, race, f.Driver) ?? "",
+                    Car = ResolveCar(f),
                     // Abgebrochene Rennen vergeben nur einen Anteil (siehe RacePointsFactor).
                     Points = RacePointsFactor.Apply(basePoints, race.PointsPercent),
                     RaceTimeMs = f.RaceTimeMs,
@@ -168,7 +182,8 @@ namespace Erdi_ERC.Controllers
             {
                 Position = 0,
                 Driver = f.Driver,
-                Team = RaceTeamHelper.ResolveTeamForRaceDriver(league.Standings, race, f.Driver) ?? "",
+                Team = RaceTeamHelper.ResolveTeamForRaceDriver(lookup, race, f.Driver) ?? "",
+                Car = ResolveCar(f),
                 Points = 0,
                 RaceTimeMs = null,
                 GapToLeaderMs = null,
@@ -267,8 +282,9 @@ namespace Erdi_ERC.Controllers
                 .OrderBy(l => l.Name)
                 .ToListAsync();
 
+            var activeLeagueIds = leagues.Select(l => l.Id).ToList();
             var weekends = await _db.RaceWeekends
-                .Include(w => w.Legs)
+                .Include(w => w.Legs.Where(l => activeLeagueIds.Contains(l.LeagueId)))
                 .OrderBy(w => w.Order)
                 .ToListAsync();
 

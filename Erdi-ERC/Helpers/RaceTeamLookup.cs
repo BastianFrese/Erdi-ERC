@@ -34,6 +34,9 @@ namespace Erdi_ERC.Helpers
             return key.Length == 0 ? null : _byDriver.GetValueOrDefault(key);
         }
 
+        /// <summary>TeamId eines (Haupt-)Fahrers oder null wenn ohne Team.</summary>
+        public int? TeamIdOf(string? driverName) => FindDriver(driverName)?.TeamId;
+
         /// <summary>Team eines (Haupt-)Fahrers, getrimmt, oder null wenn ohne Team.</summary>
         public string? TeamOf(string? driverName)
         {

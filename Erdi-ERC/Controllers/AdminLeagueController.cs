@@ -45,6 +45,152 @@ namespace Erdi_ERC.Controllers
         {
             await _stats.RebuildLeagueStandingsAsync(leagueId);
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
+        }
+
+        // ---- Teams (Zweier-Teams) ----
+        [HttpGet]
+        public async Task<IActionResult> Teams(string leagueId)
+        {
+            var league = await _db.Leagues
+                .AsNoTracking()
+                .Include(l => l.Teams)
+                .Include(l => l.Standings)
+                .FirstOrDefaultAsync(l => l.Id == leagueId);
+            if (league is null) return NotFound();
+            return View("~/Views/Admin/Teams.cshtml", league);
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveTeam(
+            string leagueId, int? teamId, string name, string? driver1, string? driver2, string? driver3 = null)
+        {
+            if (string.IsNullOrWhiteSpace(leagueId)) return RedirectToAction("Index", "Admin");
+
+            var league = await _db.Leagues.AsTracking()
+                .Include(l => l.Teams)
+                .Include(l => l.Standings)
+                .FirstOrDefaultAsync(l => l.Id == leagueId);
+            if (league is null) return NotFound();
+
+            IActionResult Fail(string message)
+            {
+                TempData["AdminMessage"] = message;
+                return RedirectToAction(nameof(Teams), new { leagueId });
+            }
+
+            var requestedDrivers = new[] { driver1, driver2, driver3 }
+                .Where(d => !string.IsNullOrWhiteSpace(d))
+                .Select(d => d!.Trim())
+                .ToList();
+
+            if (requestedDrivers.Count > 2)
+                return Fail("Ein Team besteht aus genau zwei Fahrern.");
+
+            if (requestedDrivers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requestedDrivers.Count)
+                return Fail("Ein Team braucht zwei verschiedene Fahrer. Bitte wähle zwei unterschiedliche Fahrer.");
+
+            var matched = new List<DriverStanding>();
+            foreach (var raw in requestedDrivers)
+            {
+                var matches = league.Standings
+                    .Where(s => !string.IsNullOrWhiteSpace(s.Driver)
+                                && s.Driver.Trim().Equals(raw, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var standing = matches.FirstOrDefault(s => !s.IsReserveDriver);
+                if (standing is null)
+                {
+                    if (matches.Count > 0)
+                        return Fail($"Ersatzfahrer können keinem Team zugeordnet werden: {raw}.");
+                    return Fail($"Diesen Fahrer gibt es in dieser Liga nicht: {raw}.");
+                }
+                if (standing.TeamId.HasValue && standing.TeamId.Value != teamId)
+                    return Fail($"Dieser Fahrer ist schon in einem Team: {standing.Driver}.");
+                matched.Add(standing);
+            }
+
+            var teamName = (name ?? string.Empty).Trim();
+            if (teamName.Length == 0)
+                return Fail("Bitte gib dem Team einen Namen.");
+            if (teamName.Length > 128)
+                return Fail("Der Teamname darf höchstens 128 Zeichen lang sein.");
+
+            if (league.Teams.Any(t => t.Id != (teamId ?? 0)
+                    && t.Name.Trim().Equals(teamName, StringComparison.OrdinalIgnoreCase)))
+                return Fail("Ein Team mit diesem Namen gibt es in dieser Liga schon. Wähle einen anderen Namen.");
+
+            Team team;
+            if (teamId.HasValue)
+            {
+                var found = league.Teams.FirstOrDefault(t => t.Id == teamId.Value);
+                if (found is null) return Fail("Das Team wurde nicht gefunden.");
+                team = found;
+            }
+            else
+            {
+                team = new Team { LeagueId = leagueId };
+                _db.Teams.Add(team);
+            }
+            team.Name = teamName;
+
+            if (team.Id == 0)
+                await _db.SaveChangesAsync(); // Id für die Fahrer-Zuordnung
+
+            var matchedIds = matched.Select(m => m.RowId).ToHashSet();
+            foreach (var old in league.Standings.Where(s => s.TeamId == team.Id))
+            {
+                if (matchedIds.Contains(old.RowId)) continue;
+                old.TeamId = null;
+                old.Team = "";
+            }
+            foreach (var member in matched)
+            {
+                member.TeamId = team.Id;
+                member.Team = team.Name;
+            }
+
+            await _db.SaveChangesAsync();
+            _staticCache.InvalidateOverallConstructors();
+            await _audit.LogAsync("SaveTeam", "Team", team.Id.ToString(),
+                $"League={leagueId}, Name={team.Name}, Drivers={string.Join(", ", matched.Select(m => m.Driver?.Trim()))}");
+            TempData["AdminMessage"] = $"Team '{team.Name}' gespeichert.";
+            return RedirectToAction(nameof(Teams), new { leagueId });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteTeam(int teamId, string leagueId)
+        {
+            if (string.IsNullOrWhiteSpace(leagueId)) return RedirectToAction("Index", "Admin");
+
+            var team = await _db.Teams.AsTracking()
+                .FirstOrDefaultAsync(t => t.Id == teamId && t.LeagueId == leagueId);
+            if (team is null)
+            {
+                TempData["AdminMessage"] = "Das Team wurde nicht gefunden.";
+                return RedirectToAction(nameof(Teams), new { leagueId });
+            }
+
+            if (await _db.RaceTeamCars.AnyAsync(c => c.TeamId == teamId))
+            {
+                TempData["AdminMessage"] = "Das Team kann nicht gelöscht werden, weil es schon in Rennen gefahren ist.";
+                return RedirectToAction(nameof(Teams), new { leagueId });
+            }
+
+            var members = await _db.DriverStandings.AsTracking()
+                .Where(s => s.TeamId == teamId)
+                .ToListAsync();
+            foreach (var member in members)
+            {
+                member.TeamId = null;
+                member.Team = "";
+            }
+
+            _db.Teams.Remove(team);
+            await _db.SaveChangesAsync();
+            _staticCache.InvalidateOverallConstructors();
+            await _audit.LogAsync("DeleteTeam", "Team", teamId.ToString(), $"League={leagueId}, Name={team.Name}");
+            TempData["AdminMessage"] = $"Team '{team.Name}' gelöscht.";
+            return RedirectToAction(nameof(Teams), new { leagueId });
         }
 
         // ---- Standings ----
@@ -100,7 +246,12 @@ namespace Erdi_ERC.Controllers
                 }
             }
 
-            var normalizedTeam = team?.Trim() ?? "";
+            // Team-Modus: Sobald die Liga Teams hat, ist die Teams-Seite der einzige
+            // Schreiber des Text-Caches — Formular-Eingaben werden hier ignoriert.
+            var hasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == leagueId);
+            var normalizedTeam = hasTeams
+                ? (entity.RowId > 0 ? (entity.Team ?? "") : "")
+                : (team?.Trim() ?? "");
 
             if (isReserveDriver && !string.IsNullOrWhiteSpace(normalizedReserveFor))
             {
@@ -123,7 +274,7 @@ namespace Erdi_ERC.Controllers
                     return RedirectToAction("EditLeague", "AdminLeagueManagement", new { id = leagueId });
                 }
 
-                if (!string.IsNullOrWhiteSpace(reserveForStanding.Team))
+                if (!hasTeams && !string.IsNullOrWhiteSpace(reserveForStanding.Team))
                 {
                     normalizedTeam = reserveForStanding.Team.Trim();
                 }
@@ -132,12 +283,13 @@ namespace Erdi_ERC.Controllers
             var oldName = entity.Driver?.Trim() ?? string.Empty;
             entity.Position = position;
             entity.Driver = normalizedDriver;
-            entity.Team = normalizedTeam;
+            entity.Team = isReserveDriver && hasTeams ? "" : normalizedTeam;
             entity.DriverNumber = driverNumber;
             // Punkte/Siege werden aus den Rennen abgeleitet (read-only in der UI);
             // nur die manuelle Korrektur wird hier übernommen.
             entity.PointsAdjustment = pointsAdjustment;
             entity.IsReserveDriver = isReserveDriver;
+            if (isReserveDriver) entity.TeamId = null;
             entity.ReserveForDriver = isReserveDriver ? normalizedReserveFor : null;
 
             await _db.SaveChangesAsync();
@@ -216,6 +368,8 @@ namespace Erdi_ERC.Controllers
             var league = await _db.Leagues.AnyAsync(l => l.Id == leagueId);
             if (!league) return NotFound();
 
+            var hasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == leagueId);
+
             if (string.IsNullOrWhiteSpace(bulk))
             {
                 TempData["AdminMessage"] = "Keine Fahrer eingegeben.";
@@ -269,7 +423,7 @@ namespace Erdi_ERC.Controllers
                 }
 
                 var team = string.Empty;
-                if (parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2]))
+                if (!hasTeams && parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2]))
                 {
                     var matched = Helpers.F1TeamsHelper.GetTeamByName(parts[2].Trim());
                     if (matched is not null) team = matched.Name;
@@ -428,6 +582,18 @@ namespace Erdi_ERC.Controllers
                 return RedirectToAction("Transfers");
             }
 
+            // Kapazität begrenzt nur Stammfahrer — Ersatzfahrer zählen nicht und sind frei.
+            if (!row.IsReserveDriver && target.Capacity.HasValue)
+            {
+                var mainCount = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id && !s.IsReserveDriver);
+                if (mainCount >= target.Capacity.Value)
+                {
+                    TempData["AdminMessage"] =
+                        $"'{target.Name}' ist voll (Capacity {target.Capacity.Value}) — '{name}' wurde nicht verschoben.";
+                    return RedirectToAction("Transfers");
+                }
+            }
+
             // Belegte Nummer = Kosmetik → verschieben, aber ohne Nummer.
             int? numberToUse = row.DriverNumber;
             if (numberToUse.HasValue && await _db.DriverStandings.AnyAsync(s =>
@@ -465,6 +631,8 @@ namespace Erdi_ERC.Controllers
                 }
             }
 
+            var sourceHasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == source.Id);
+            var targetHasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == target.Id);
             var nextPosition = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id) + 1;
 
             _db.DriverStandings.Add(new DriverStanding
@@ -472,7 +640,7 @@ namespace Erdi_ERC.Controllers
                 LeagueId = target.Id,
                 Position = nextPosition,
                 Driver = name,
-                Team = row.Team ?? string.Empty,
+                Team = (sourceHasTeams || targetHasTeams) ? string.Empty : (row.Team ?? string.Empty),
                 DriverNumber = numberToUse,
                 Points = 0,
                 Wins = 0,
@@ -519,6 +687,8 @@ namespace Erdi_ERC.Controllers
                 .ToListAsync();
             var byRowId = existing.ToDictionary(s => s.RowId);
             var deleteSet = (deleteRowIds ?? Array.Empty<int>()).ToHashSet();
+            // Team-Modus: Formular-Teamtext ignorieren, Team-Pflege bleibt auf der Teams-Seite.
+            var hasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == leagueId);
 
             var n = driver?.Length ?? 0;
 
@@ -599,7 +769,19 @@ namespace Erdi_ERC.Controllers
                 }
 
                 entity.Driver = name;
-                entity.Team = (team?.ElementAtOrDefault(i) ?? string.Empty).Trim();
+                if (hasTeams)
+                {
+                    // Bestehende Team-Zuordnung bleibt; Ersatzfahrer verlieren TeamId + Text.
+                    if (isReserve)
+                    {
+                        entity.TeamId = null;
+                        entity.Team = string.Empty;
+                    }
+                }
+                else
+                {
+                    entity.Team = (team?.ElementAtOrDefault(i) ?? string.Empty).Trim();
+                }
                 entity.DriverNumber = ParseInt(driverNumber?.ElementAtOrDefault(i));
                 entity.PointsAdjustment = ParsePoints(pointsAdjustment?.ElementAtOrDefault(i));
                 entity.IsReserveDriver = isReserve;
@@ -674,6 +856,7 @@ namespace Erdi_ERC.Controllers
 
             var league = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == leagueId);
 
             if (league is null) return NotFound();
@@ -687,11 +870,12 @@ namespace Erdi_ERC.Controllers
             string[]? dnfDrivers, string[]? reserveDrivers, string[]? reserveMainDrivers,
             GuestAssignmentInput[]? guestAssignments = null,
             string[]? qualiPositions = null,
-            int pointsPercent = RacePointsFactor.Full)
+            int pointsPercent = RacePointsFactor.Full,
+            TeamCarInput[]? teamCars = null)
         {
             if (string.IsNullOrWhiteSpace(leagueId) || string.IsNullOrWhiteSpace(track))
             {
-                TempData["RaceError"] = "Liga und Strecke sind erforderlich.";
+                TempData["RaceError"] = "Bitte trage eine Strecke ein.";
                 return RedirectToAction(nameof(EnterRace), new { leagueId });
             }
 
@@ -721,6 +905,7 @@ namespace Erdi_ERC.Controllers
             await _db.SaveChangesAsync();
 
             var resolvedGuests = await ApplyRaceEntriesAsync(race, fastestLapDriver, positions, raceTimes, penaltySeconds, dnfDrivers, reserveDrivers, reserveMainDrivers, guestAssignments, qualiPositions);
+            await ApplyRaceTeamCarsAsync(race, leagueId, teamCars);
             await _db.SaveChangesAsync();
             await RecalculateAsync(leagueId);
 
@@ -755,11 +940,13 @@ namespace Erdi_ERC.Controllers
             var race = await _db.RaceResults
                 .Include(r => r.Finishes)
                 .Include(r => r.ReserveAssignments)
+                .Include(r => r.TeamCars)
                 .FirstOrDefaultAsync(r => r.RowId == rowId);
             if (race is null) return NotFound();
 
             var league = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == race.LeagueId);
             if (league is null) return NotFound();
 
@@ -775,11 +962,12 @@ namespace Erdi_ERC.Controllers
             string[]? dnfDrivers, string[]? reserveDrivers, string[]? reserveMainDrivers,
             GuestAssignmentInput[]? guestAssignments = null,
             string[]? qualiPositions = null,
-            int pointsPercent = RacePointsFactor.Full)
+            int pointsPercent = RacePointsFactor.Full,
+            TeamCarInput[]? teamCars = null)
         {
             if (string.IsNullOrWhiteSpace(leagueId) || string.IsNullOrWhiteSpace(track))
             {
-                TempData["RaceError"] = "Liga und Strecke sind erforderlich.";
+                TempData["RaceError"] = "Bitte trage eine Strecke ein.";
                 return RedirectToAction(nameof(EditRace), new { rowId });
             }
 
@@ -792,6 +980,10 @@ namespace Erdi_ERC.Controllers
 
             var league = await _db.Leagues.Include(l => l.Standings).FirstOrDefaultAsync(l => l.Id == leagueId);
             if (league is null) return NotFound();
+
+            // Altes Rennen ohne Saison-Tag erbt die aktuelle Saison der Liga; bestehende
+            // Saison-Werte bleiben unangetastet.
+            race.Season ??= string.IsNullOrWhiteSpace(league.CurrentSeason) ? null : league.CurrentSeason;
 
             if (await TryValidateGuestAssignmentsAsync(positions, guestAssignments, league))
             {
@@ -807,6 +999,7 @@ namespace Erdi_ERC.Controllers
             race.Track = track.Trim();
             race.PointsPercent = RacePointsFactor.Normalize(pointsPercent);
             var resolvedGuests = await ApplyRaceEntriesAsync(race, fastestLapDriver, positions, raceTimes, penaltySeconds, dnfDrivers, reserveDrivers, reserveMainDrivers, guestAssignments, qualiPositions);
+            await ApplyRaceTeamCarsAsync(race, leagueId, teamCars);
 
             await _db.SaveChangesAsync();
             await RecalculateAsync(leagueId);
@@ -1003,6 +1196,71 @@ namespace Erdi_ERC.Controllers
         }
 
         /// <summary>
+        /// Übernimmt die Auto-Auswahl je Team aus dem Renn-Formular in <see cref="RaceTeamCar"/>.
+        /// Nur Teams der eigenen Liga zählen; der Auto-Name wird gegen <see cref="F1TeamsHelper.Teams"/>
+        /// auf den kanonischen Namen abgebildet (unbekannt = leer). Leer entfernt eine bestehende
+        /// Zeile, Teams ohne Input bleiben unangetastet. Der Aufrufer ruft anschließend SaveChanges.
+        /// </summary>
+        private async Task ApplyRaceTeamCarsAsync(
+            RaceResult race, string leagueId, TeamCarInput[]? inputs, CancellationToken ct = default)
+        {
+            if (inputs is null || inputs.Length == 0) return;
+
+            var validTeamIds = (await _db.Teams
+                    .Where(t => t.LeagueId == leagueId)
+                    .Select(t => t.Id)
+                    .ToListAsync(ct))
+                .ToHashSet();
+
+            var existing = await _db.RaceTeamCars.AsTracking()
+                .Where(c => c.RaceResultId == race.RowId)
+                .ToListAsync(ct);
+
+            foreach (var input in inputs)
+            {
+                if (input is null || !validTeamIds.Contains(input.TeamId)) continue;
+
+                var car = CanonicalCarName(input.Car);
+                var row = existing.FirstOrDefault(c => c.TeamId == input.TeamId);
+
+                if (string.IsNullOrEmpty(car))
+                {
+                    if (row is not null)
+                    {
+                        _db.RaceTeamCars.Remove(row);
+                        existing.Remove(row);
+                    }
+                    continue;
+                }
+
+                if (row is not null)
+                {
+                    row.Car = car;
+                }
+                else
+                {
+                    var added = new RaceTeamCar
+                    {
+                        RaceResultId = race.RowId,
+                        TeamId = input.TeamId,
+                        Car = car
+                    };
+                    _db.RaceTeamCars.Add(added);
+                    existing.Add(added);
+                }
+            }
+        }
+
+        private static string CanonicalCarName(string? raw)
+        {
+            var trimmed = raw?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+            var match = F1TeamsHelper.Teams
+                .FirstOrDefault(t => t.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+            return match?.Name ?? string.Empty;
+        }
+
+        /// <summary>
         /// Validiert die Gast-Zuordnungen für ein Rennen:
         /// - Jeder <see cref="GuestAssignmentInput"/> muss einen Guest-Namen UND einen
         ///   MainDriver (Liga-Hauptfahrer ODER Sentinel) haben.
@@ -1039,7 +1297,7 @@ namespace Erdi_ERC.Controllers
                     if (string.IsNullOrWhiteSpace(mainName))
                     {
                         TempData["RaceError"] =
-                            $"Gast '{guestName}' braucht einen Liga-Hauptfahrer — oder explizit \"(kein Hauptfahrer)\" als Sentinel setzen.";
+                            $"Bitte wähle aus, für welchen Fahrer der Gast '{guestName}' fährt.";
                         return true;
                     }
 
@@ -1052,7 +1310,7 @@ namespace Erdi_ERC.Controllers
                             var hint = match.Suggestions.Count > 0
                                 ? $" Meinten Sie vielleicht '{match.Suggestions[0].GamerTag}'?"
                                 : " Bitte zuerst in der Fahrerverwaltung registrieren.";
-                            TempData["RaceError"] = $"Gast '{guestName}' ist kein bekannter Fahrer.{hint}";
+                            TempData["RaceError"] = $"Der Gast '{guestName}' ist kein registrierter Fahrer.{hint}";
                             return true;
                         }
                         continue;
@@ -1065,19 +1323,19 @@ namespace Erdi_ERC.Controllers
                         var hint = matchFull.Suggestions.Count > 0
                             ? $" Meinten Sie vielleicht '{matchFull.Suggestions[0].GamerTag}'?"
                             : " Bitte zuerst in der Fahrerverwaltung registrieren.";
-                        TempData["RaceError"] = $"Gast '{guestName}' ist kein bekannter Fahrer.{hint}";
+                        TempData["RaceError"] = $"Der Gast '{guestName}' ist kein registrierter Fahrer.{hint}";
                         return true;
                     }
 
                     if (!mainDrivers.Contains(mainName))
                     {
-                        TempData["RaceError"] = $"Gast '{guestName}' wurde dem Hauptfahrer '{mainName}' zugeordnet — '{mainName}' ist in dieser Liga kein Stammfahrer.";
+                        TempData["RaceError"] = $"'{mainName}' ist kein Stammfahrer in dieser Liga. Bitte wähle für den Gast '{guestName}' einen anderen Fahrer.";
                         return true;
                     }
 
                     if (string.Equals(mainName, guestName, StringComparison.OrdinalIgnoreCase))
                     {
-                        TempData["RaceError"] = $"Gast '{guestName}' kann nicht sich selbst als Hauptfahrer haben.";
+                        TempData["RaceError"] = "Ein Gastfahrer kann nicht für sich selbst fahren.";
                         return true;
                     }
                 }
@@ -1098,6 +1356,13 @@ namespace Erdi_ERC.Controllers
         {
             public string GuestName { get; set; } = string.Empty;
             public string MainDriver { get; set; } = string.Empty;
+        }
+
+        /// <summary>Form-Binding für das Auto eines Zweier-Teams im Rennen (siehe EnterRace.cshtml).</summary>
+        public class TeamCarInput
+        {
+            public int TeamId { get; set; }
+            public string? Car { get; set; }
         }
 
         [HttpPost, ValidateAntiForgeryToken]
@@ -1122,6 +1387,7 @@ namespace Erdi_ERC.Controllers
             var race = await _db.RaceResults
                 .Include(r => r.Finishes)
                 .Include(r => r.ReserveAssignments)
+                .Include(r => r.TeamCars)
                 .FirstOrDefaultAsync(r => r.RowId == rowId);
 
             if (race is null) return NotFound();
@@ -1156,6 +1422,12 @@ namespace Erdi_ERC.Controllers
                     {
                         ReserveDriver = r.ReserveDriver,
                         MainDriver = r.MainDriver
+                    }).ToList(),
+                TeamCars = race.TeamCars
+                    .Select(c => new RaceTeamCarSnapshot
+                    {
+                        TeamId = c.TeamId,
+                        Car = c.Car
                     }).ToList()
             });
 
@@ -1170,6 +1442,7 @@ namespace Erdi_ERC.Controllers
 
             _db.RaceFinishes.RemoveRange(race.Finishes);
             _db.RaceReserveAssignments.RemoveRange(race.ReserveAssignments);
+            _db.RaceTeamCars.RemoveRange(race.TeamCars);
             _db.RaceResults.Remove(race);
             await _db.SaveChangesAsync();
             await RecalculateAsync(realLeagueId);
@@ -1220,6 +1493,17 @@ namespace Erdi_ERC.Controllers
                 // RaceResultSnapshot), ein manipulierter Wert darf nicht durchrutschen.
                 PointsPercent = RacePointsFactor.Normalize(payload.Race.PointsPercent)
             };
+            // Nach DeleteRace darf das Team gelöscht worden sein (DeleteTeam prüft
+            // RaceTeamCars, die DeleteRace entfernt). Autos für nicht mehr existierende
+            // Teams dürfen nicht wiederhergestellt werden (FK_RaceTeamCars_Teams_TeamId).
+            var existingTeamIds = (await _db.Teams
+                .Where(t => t.LeagueId == leagueId)
+                .Select(t => t.Id)
+                .ToListAsync()).ToHashSet();
+
+            // Alles-oder-nichts: kein halb wiederhergestelltes Rennen, falls ein Teil scheitert.
+            await using var tx = await _db.Database.BeginTransactionAsync();
+
             _db.RaceResults.Add(restored);
             await _db.SaveChangesAsync();
 
@@ -1245,15 +1529,35 @@ namespace Erdi_ERC.Controllers
                     MainDriver = r.MainDriver
                 });
             }
+            int skippedTeamCars = 0;
+            foreach (var c in payload.TeamCars)
+            {
+                if (c.TeamId <= 0 || string.IsNullOrWhiteSpace(c.Car)) continue;
+                if (!existingTeamIds.Contains(c.TeamId))
+                {
+                    skippedTeamCars++;
+                    continue;
+                }
+                _db.RaceTeamCars.Add(new RaceTeamCar
+                {
+                    RaceResultId = restored.RowId,
+                    TeamId = c.TeamId,
+                    Car = c.Car
+                });
+            }
 
             undo.IsUsed = true;
             undo.UsedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
             await RecalculateAsync(leagueId);
 
             await _audit.LogAsync("UndoDeleteRace", "RaceResult", restored.RowId.ToString(),
-                $"League={leagueId}, Track={restored.Track}, RestoredFrom=Undo#{undo.Id}");
-            TempData["AdminMessage"] = $"Rennen '{restored.Track}' wiederhergestellt. Punkte neu berechnet.";
+                $"League={leagueId}, Track={restored.Track}, RestoredFrom=Undo#{undo.Id}, SkippedTeamCars={skippedTeamCars}");
+            TempData["AdminMessage"] = skippedTeamCars > 0
+                ? $"Rennen '{restored.Track}' wiederhergestellt. Punkte neu berechnet. {skippedTeamCars} Team-Auto(s) übersprungen, weil das Team gelöscht wurde."
+                : $"Rennen '{restored.Track}' wiederhergestellt. Punkte neu berechnet.";
             return RedirectToAction("EditLeague", "AdminLeagueManagement", new { id = leagueId });
         }
 

@@ -901,12 +901,17 @@ namespace Erdi_ERC.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
 
+                    b.Property<int?>("TeamId")
+                        .HasColumnType("int");
+
                     b.Property<int>("Wins")
                         .HasColumnType("int");
 
                     b.HasKey("RowId");
 
                     b.HasIndex("Driver");
+
+                    b.HasIndex("TeamId");
 
                     b.HasIndex("LeagueId", "Driver");
 
@@ -1505,6 +1510,35 @@ namespace Erdi_ERC.Migrations
                     b.ToTable("RaceResults");
                 });
 
+            modelBuilder.Entity("Erdi_ERC.Models.RaceTeamCar", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Car")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<int>("RaceResultId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("RaceResultId", "TeamId")
+                        .IsUnique();
+
+                    b.ToTable("RaceTeamCars");
+                });
+
             modelBuilder.Entity("Erdi_ERC.Models.RaceUndoEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -1978,6 +2012,32 @@ namespace Erdi_ERC.Migrations
                     b.ToTable("StreamSchedules");
                 });
 
+            modelBuilder.Entity("Erdi_ERC.Models.Team", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("LeagueId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeagueId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Teams");
+                });
+
             modelBuilder.Entity("Erdi_ERC.Models.TelemetrySenderKey", b =>
                 {
                     b.Property<int>("Id")
@@ -2378,6 +2438,11 @@ namespace Erdi_ERC.Migrations
                         .HasForeignKey("LeagueId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Erdi_ERC.Models.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Erdi_ERC.Models.PendingRaceFinish", b =>
@@ -2427,6 +2492,21 @@ namespace Erdi_ERC.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Erdi_ERC.Models.RaceTeamCar", b =>
+                {
+                    b.HasOne("Erdi_ERC.Models.RaceResult", null)
+                        .WithMany("TeamCars")
+                        .HasForeignKey("RaceResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Erdi_ERC.Models.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Erdi_ERC.Models.RaceWeekendLeg", b =>
                 {
                     b.HasOne("Erdi_ERC.Models.RaceWeekend", "Weekend")
@@ -2452,6 +2532,15 @@ namespace Erdi_ERC.Migrations
                     b.HasOne("Erdi_ERC.Models.SeasonAward", null)
                         .WithMany("Nominations")
                         .HasForeignKey("AwardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erdi_ERC.Models.Team", b =>
+                {
+                    b.HasOne("Erdi_ERC.Models.League", null)
+                        .WithMany("Teams")
+                        .HasForeignKey("LeagueId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2498,6 +2587,8 @@ namespace Erdi_ERC.Migrations
                     b.Navigation("Races");
 
                     b.Navigation("Standings");
+
+                    b.Navigation("Teams");
                 });
 
             modelBuilder.Entity("Erdi_ERC.Models.PendingRaceResult", b =>
@@ -2512,6 +2603,8 @@ namespace Erdi_ERC.Migrations
                     b.Navigation("GuestAssignments");
 
                     b.Navigation("ReserveAssignments");
+
+                    b.Navigation("TeamCars");
                 });
 
             modelBuilder.Entity("Erdi_ERC.Models.RaceWeekend", b =>

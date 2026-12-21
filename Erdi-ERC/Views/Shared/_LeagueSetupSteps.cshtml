@@ -1,0 +1,31 @@
+@model List<Erdi_ERC.Helpers.LeagueSetupStep>
+@{
+    var firstOpen = Model.FindIndex(s => !s.IsDone);
+}
+
+@if (firstOpen >= 0)
+{
+    <nav aria-label="Liga einrichten" class="mb-3">
+        <div class="card league-page-surface">
+            <div class="card-body py-2">
+                <div class="small text-muted fw-semibold mb-1">So richtest du die Liga ein</div>
+                @for (var i = 0; i < Model.Count; i++)
+                {
+                    var step = Model[i];
+                    var isFirstOpen = !step.IsDone && i == firstOpen;
+                    var buttonClass = step.IsDone
+                        ? "btn btn-sm btn-outline-success"
+                        : isFirstOpen ? "btn btn-sm btn-primary" : "btn btn-sm btn-outline-secondary";
+                    var iconClass = step.IsDone ? "bi bi-check-circle-fill text-success" : "bi bi-hourglass";
+                    <div class="d-flex align-items-center gap-2 flex-wrap" style="padding-top:.25rem;padding-bottom:.25rem">
+                        <i class="@iconClass" aria-hidden="true"></i>
+                        <span class="small flex-grow-1">
+                            <strong>@(i + 1). @step.Title</strong> — @step.Description
+                        </span>
+                        <a class="@buttonClass" href="@step.ActionUrl">@step.ActionLabel</a>
+                    </div>
+                }
+            </div>
+        </div>
+    </nav>
+}
