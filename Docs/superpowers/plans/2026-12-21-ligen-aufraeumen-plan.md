@@ -129,6 +129,7 @@
   - `StatsController.BuildLiveEwigeSheetsAsync`: Driver- und Team-Sheet-Namen durch `EwigeWorkbookHelper.BuildSheetName($"{leagueLabel} - Fahrer")` bzw. `- Teams` ersetzen.
   - `AdminLeagueManagementController.DeleteArchivedLeagueWorkbookSheetsAsync(string archivedName)`: öffnet das Workbook mit `LoadOrCreateWorkbook`/`EwigeWorkbookHelper.GetPath(_env)`, löscht `BuildSheetName($"{archivedName} - Fahrer")` und `- Teams` falls vorhanden, speichert atomar wie `ExportArchivedLeagueWorkbookAsync`. In `UnarchiveLeague` vor dem Leeren von `ArchivedName` aufrufen (Name vorher merken).
   - `AdminLeagueManagementController` bekommt `IMemoryCache cache` im Konstruktor (DI registriert es); in `ArchiveLeague`, `UnarchiveLeague`, `ClearLeagueData`, `DeleteLeague`, `RenameLeagueId` zusätzlich `_cache.Remove(StatsController.EwigeListeCacheKey)`.
+  - `ClearLeagueData` löscht zusätzlich die `Teams` der Liga (`_db.Teams.RemoveRange(_db.Teams.Where(t => t.LeagueId == id))`; `RaceTeamCars` hängen per Cascade dran) — sonst bleibt eine geleerte Liga im Team-Modus. Test: nach `ClearLeagueData` ist `_db.Teams.Any(t => t.LeagueId == id)` false.
 - [ ] **Step 4: Grün** — Filter läuft durch.
 - [ ] **Step 5: Commit** — `fix: Ewige Liste ohne doppelte Sheets und mit frischem Cache`
 
@@ -183,6 +184,7 @@
     - `RaceUndoEntries`: die umgeschriebenen Einträge laden, `PayloadJson` per `JsonSerializer` in `RaceUndoPayload` umwandeln, `Race.LeagueId = newId` (und oberes `LeagueId`-Feld, falls vorhanden) setzen, neu serialisieren.
   - `DeleteLeague`: In einer Transaktion vor dem Entfernen prüfen: `Applications.AnyAsync(a => a.TargetLeagueId == id)` → Meldung „Bewerbungen verweisen auf die Liga" + Abbruch. Sonst zuerst abhängige Zeilen löschen (`WaitlistEntries`, `SeasonAwardNominations`, `DotdVotes`, `RaceWeekendLegs`, `LeaguePenalties`, `DriverRoleHistories`, `CustomAchievements`, `RaceUndoEntries`, `Teams`), dann Liga entfernen; `DbUpdateException` abfangen und als `TempData["AdminMessage"]` melden.
   - `TransferStanding`: vor dem Verschieben, wenn `!row.IsReserveDriver && target.Capacity.HasValue`: `var mainCount = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id && !s.IsReserveDriver);` → `if (mainCount >= target.Capacity.Value)` Meldung „Ziel-Liga ist voll (Capacity …)" und Redirect Transfers.
+  - `TransferStanding`: Team-Text-Cache auch leeren, wenn die **Ziel**-Liga im Team-Modus ist (`var targetHasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == target.Id);` → `Team = (sourceHasTeams || targetHasTeams) ? string.Empty : (row.Team ?? string.Empty)`), damit Alt→Team-Transfers keinen Alt-F1-Namen in die Team-Liga tragen. Test: Alt-Liga → Team-Liga ergibt `Team == ""`, Team-Liga → Alt-Liga ebenfalls `""`, Alt → Alt bleibt beim alten Text.
 - [ ] **Step 4: Grün** — Filter läuft durch.
 - [ ] **Step 5: Commit** — `fix: Liga-ID-Umbenennung, sicheres Löschen und Transfer-Kapazität`
 
