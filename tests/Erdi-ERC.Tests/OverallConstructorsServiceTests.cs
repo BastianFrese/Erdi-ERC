@@ -158,6 +158,39 @@ public class OverallConstructorsServiceTests
     }
 
     [Fact]
+    public async Task ComputeAsync_excludesLeaguesWithTeams()
+    {
+        // Liga im Team-Modus (mind. eine Team-Zeile) zählt nicht in die
+        // ligaübergreifende Constructors-Wertung; eine Auto-Liga ohne Teams schon.
+        var ctx = new SqliteTestContext();
+        AddLeagueWithRace(ctx, "team", "Alpha", "Mercedes", ("Alpha", 1));
+        AddLeagueWithRace(ctx, "auto", "Gamma", "Ferrari",  ("Gamma", 2));
+        ctx.Db.Teams.Add(new Team { LeagueId = "team", Name = "Alpha Team" });
+        ctx.Db.SaveChanges();
+
+        var service = new OverallConstructorsService(ctx.Db, NewCache(), F1Scoring());
+        var rows = await service.ComputeAsync();
+
+        var ferrari = Assert.Single(rows);
+        Assert.Equal("Ferrari", ferrari.DisplayName);
+        Assert.Equal(21, ferrari.Points);
+    }
+
+    [Fact]
+    public async Task ComputeAsync_countsLeagueWithoutTeams_asBefore()
+    {
+        var ctx = new SqliteTestContext();
+        AddLeagueWithRace(ctx, "pro", "Alpha", "Mercedes", ("Alpha", 1));
+
+        var service = new OverallConstructorsService(ctx.Db, NewCache(), F1Scoring());
+        var rows = await service.ComputeAsync();
+
+        var mercedes = Assert.Single(rows);
+        Assert.Equal("Mercedes", mercedes.DisplayName);
+        Assert.Equal(25, mercedes.Points);
+    }
+
+    [Fact]
     public async Task ComputeAsync_handlesEmptyLeagueList()
     {
         var ctx = new SqliteTestContext();

@@ -27,7 +27,7 @@ namespace Erdi_ERC.Services
     /// </summary>
     public class OverallConstructorsService
     {
-        private const string CacheKey = "overall-constructors:v1";
+        private const string CacheKey = "overall-constructors:v2";
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(2);
 
         /// <summary>
@@ -88,7 +88,7 @@ namespace Erdi_ERC.Services
             var leagues = await _db.Leagues
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Where(l => l.CountsTowardOverall)
+                .Where(l => l.CountsTowardOverall && !l.Teams.Any())
                 .Include(l => l.Standings)
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
