@@ -1,30 +1,36 @@
-@* Schwebender Hilfe-Button + Tutorial-Overlay (wird im Admin-Layout geladen). *@
+@* Schwebender Hilfe-Button + interaktives Game-Tutorial (wird im Admin-Layout geladen). *@
 <button type="button" class="adm-tut-fab" id="admTutFab" aria-haspopup="dialog" aria-controls="admTutOverlay" aria-expanded="false" title="Hilfe: Tutorial öffnen">
     <i class="bi bi-question-circle" aria-hidden="true"></i>
     <span class="adm-tut-fab__label">Tutorial</span>
 </button>
 
 <div class="adm-tut-overlay" id="admTutOverlay" hidden>
-    <div class="adm-tut-dialog" role="dialog" aria-modal="true" aria-labelledby="admTutTitle">
-        <div class="adm-tut-dialog__bar" aria-hidden="true">
+    <div class="adm-tut-dim" id="admTutDim" aria-hidden="true"></div>
+    <div class="adm-tut-highlight" id="admTutHighlight" aria-hidden="true"></div>
+
+    <div class="adm-tut-bubble" id="admTutBubble" role="dialog" aria-modal="true" aria-labelledby="admTutTitle">
+        <div class="adm-tut-bubble__bar" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span>
+            <div class="adm-tut-eq"><i></i><i></i><i></i><i></i></div>
         </div>
-        <div class="adm-tut-dialog__head">
-            <div class="adm-tut-dialog__kicker"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Tutorial</div>
-            <button type="button" class="adm-tut-dialog__close" id="admTutClose" aria-label="Tutorial schließen">
+        <div class="adm-tut-bubble__head">
+            <div class="adm-tut-bubble__kicker">
+                <i class="bi bi-broadcast me-1" aria-hidden="true"></i>Boxenfunk · Renningenieur
+            </div>
+            <button type="button" class="adm-tut-bubble__close" id="admTutClose" aria-label="Tutorial schließen">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
         </div>
-        <div class="adm-tut-dialog__body">
-            <div class="adm-tut-dialog__progress" id="admTutProgress" aria-hidden="true"></div>
-            <div class="adm-tut-dialog__step" id="admTutStepCount"></div>
-            <div class="adm-tut-dialog__icon" id="admTutIcon" aria-hidden="true"></div>
-            <h2 class="adm-tut-dialog__title" id="admTutTitle"></h2>
-            <p class="adm-tut-dialog__text" id="admTutText" aria-live="polite"></p>
+        <div class="adm-tut-bubble__body">
+            <div class="adm-tut-bubble__progress" id="admTutProgress" aria-hidden="true"></div>
+            <div class="adm-tut-bubble__step" id="admTutStepCount"></div>
+            <div class="adm-tut-bubble__icon" id="admTutIcon" aria-hidden="true"></div>
+            <h2 class="adm-tut-bubble__title" id="admTutTitle"></h2>
+            <p class="adm-tut-bubble__text" id="admTutText" aria-live="polite"></p>
         </div>
-        <div class="adm-tut-dialog__foot">
+        <div class="adm-tut-bubble__foot">
             <button type="button" class="btn btn-sm btn-outline-secondary" id="admTutPrev">← Zurück</button>
-            <span class="adm-tut-dialog__keys" aria-hidden="true">← → blättern · Esc schließen</span>
+            <span class="adm-tut-bubble__keys" aria-hidden="true">← → blättern · Esc schließen</span>
             <button type="button" class="btn btn-sm btn-primary" id="admTutNext">Weiter →</button>
         </div>
     </div>
@@ -36,45 +42,53 @@
         const overlay = document.getElementById('admTutOverlay');
         if (!fab || !overlay) return;
 
+        const dim = document.getElementById('admTutDim');
+        const highlight = document.getElementById('admTutHighlight');
+        const bubble = document.getElementById('admTutBubble');
+        const progressEl = document.getElementById('admTutProgress');
+        const stepCountEl = document.getElementById('admTutStepCount');
+        const iconEl = document.getElementById('admTutIcon');
+        const titleEl = document.getElementById('admTutTitle');
+        const textEl = document.getElementById('admTutText');
+        const prevBtn = document.getElementById('admTutPrev');
+        const nextBtn = document.getElementById('admTutNext');
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
         const tutorials = {
             dashboard: {
-                title: 'Kontrollzentrum',
                 steps: [
-                    { icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Hier verwaltest du Ligen, Fahrer und Rennergebnisse. Klicke dich Schritt für Schritt durch — du kannst nichts kaputtmachen.' },
-                    { icon: 'bi-trophy-fill', title: '1 · Liga anlegen', text: 'Unter „Ligen“ auf „Neue Liga anlegen“ klicken und den Namen eintragen. Die ID wird automatisch gebaut.' },
-                    { icon: 'bi-people-fill', title: '2 · Fahrer eintragen', text: 'Liga öffnen und im Reiter „Fahrer“ oben den ersten Fahrer hinzufügen. Startnummer und Ersatz sind freiwillig.' },
-                    { icon: 'bi-person-plus', title: '3 · Teams bilden', text: 'In der Liga oben rechts auf „Teams verwalten“: Teamnamen ausdenken und zwei Fahrer auswählen.' },
-                    { icon: 'bi-clipboard-check', title: '4 · Rennen eintragen', text: 'Auf „Renn-Ergebnis eintragen“ klicken: Datum, Strecke, Platzierungen und das Auto je Team wählen — fertig.' },
-                    { icon: 'bi-check-circle-fill', title: 'Geschafft!', text: 'Das war das ganze Tutorial. Über den ?-Button unten rechts öffnest du es jederzeit wieder.' }
+                    { icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Ich bin dein Renningenieur. Ich zeige dir hier alles — klicke einfach auf „Weiter“ oder auf das, was ich dir markiere.' },
+                    { icon: 'bi-trophy-fill', title: 'Liga anlegen', text: 'Hier trägst du den Namen der neuen Liga ein. Die ID lässt du leer, die wird automatisch gebaut.', selector: '#adm-league-name' },
+                    { icon: 'bi-people-fill', title: 'Alle Ligen im Blick', text: 'Hier stehen deine Ligen. Mit dem Stift öffnest du eine Liga und trägst Fahrer, Teams und Rennen ein.', selector: '#ligen .adm-league-table' },
+                    { icon: 'bi-person-plus', title: 'Los geht’s', text: 'Klicke bei einer Liga auf den Stift. Dort wartet der nächste Funkspruch auf dich.', selector: '#ligen .adm-league-table__actions a[title="Bearbeiten"]' },
+                    { icon: 'bi-check-circle-fill', title: 'Geschafft!', text: 'Das war dein erster Boxenfunk. Über den ?-Button unten rechts rufe ich dich jederzeit wieder.' }
                 ]
             },
             league: {
-                title: 'Liga verwalten',
                 steps: [
-                    { icon: 'bi-people-fill', title: 'Fahrer eintragen', text: 'Im Reiter „Fahrer“ oben im Kasten „Neuen Fahrer hinzufügen“: Namen eintragen, optional Startnummer, dann „Fahrer speichern“.' },
-                    { icon: 'bi-pencil-square', title: 'Fahrer ändern', text: 'Auf eine Fahrerzeile klicken — „Bearbeiten“ klappt die Felder auf. Ersatzfahrer? Auf „Ja“ stellen, dann erscheint „Ersatz für“.' },
-                    { icon: 'bi-person-plus', title: 'Teams bilden', text: 'Oben rechts neben den Reitern auf „Teams verwalten“ klicken. Jedes Team besteht aus genau zwei Fahrern.' },
-                    { icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Reiter „Rennen“ öffnen und auf „Renn-Ergebnis eintragen“ klicken. Ein bereits eingetragenes Rennen änderst du dort mit „Bearbeiten“.' },
-                    { icon: 'bi-sliders', title: 'Einstellungen', text: 'Im Reiter „Einstellungen“ stehen Name, Saison und seltene Aktionen wie „Neue Saison starten“ oder „Liga abschließen“.' }
+                    { icon: 'bi-people-fill', title: 'Fahrer eintragen', text: 'Trage hier den Namen des neuen Fahrers ein. Startnummer und Ersatz sind freiwillig.', selector: '#new-driver-name' },
+                    { icon: 'bi-person-plus', title: 'Ersatzfahrer?', text: 'Nur wenn der Fahrer einspringt, stellst du das auf „Ja“ — dann wählst du, für wen er fährt.', selector: '#new-driver-reserve' },
+                    { icon: 'bi-check-circle-fill', title: 'Speichern', text: 'Mit „Fahrer speichern“ landet alles in der Liste. Bestehende Fahrer bearbeitest du per Klick auf ihre Zeile.', selector: '#standings-form button.btn-primary' },
+                    { icon: 'bi-person-plus', title: 'Teams bilden', text: 'Hier geht es zu den Teams: Name ausdenken und zwei Fahrer auswählen.', selector: 'a[href^="/AdminLeague/Teams"]' },
+                    { icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Im Reiter „Rennen“ trägst du Ergebnisse ein — ich führe dich dort weiter.', selector: '[data-league-tab="rennen"]' }
                 ]
             },
             teams: {
-                title: 'Teams bilden',
                 steps: [
-                    { icon: 'bi-person-vcard-fill', title: 'Teamnamen', text: 'Oben im Kasten einen Namen für das Team ausdenken, z. B. „Boxenluder“.' },
-                    { icon: 'bi-people-fill', title: 'Zwei Fahrer wählen', text: 'Fahrer 1 und Fahrer 2 auswählen. Angeboten werden nur Fahrer, die noch in keinem Team sind.' },
-                    { icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Auf „Team anlegen“ klicken. Umbenennen oder löschen kannst du das Team später über „Bearbeiten / Löschen“.' },
-                    { icon: 'bi-car-front-fill', title: 'Und das Auto?', text: 'Das Auto wird nicht hier gewählt, sondern bei jedem Rennen neu — beide Fahrer eines Teams fahren im selben Auto.' }
+                    { icon: 'bi-person-vcard-fill', title: 'Teamname', text: 'Denk dir einen Namen für das Team aus, z. B. „Boxenluder“.', selector: '#newTeamName' },
+                    { icon: 'bi-people-fill', title: 'Fahrer 1', text: 'Wähle den ersten Fahrer. Angezeigt werden nur Fahrer, die noch in keinem Team sind.', selector: '#newTeamDriver1' },
+                    { icon: 'bi-people-fill', title: 'Fahrer 2', text: 'Und gleich den zweiten Fahrer dazu — ein Team besteht aus genau zwei Fahrern.', selector: '#newTeamDriver2' },
+                    { icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Klick auf „Team anlegen“ — fertig! Umbenennen oder löschen geht später über „Bearbeiten / Löschen“.', selector: '#team-neu button[type="submit"]' }
                 ]
             },
             race: {
-                title: 'Rennen eintragen',
                 steps: [
-                    { icon: 'bi-flag-fill', title: '1 · Rennen', text: 'Datum und Strecke eintragen. Rennen vorzeitig beendet? Dann den Punkt „Rennen wurde vorzeitig beendet?“ aufklappen.' },
-                    { icon: 'bi-clipboard-data', title: '2 · Ergebnis', text: 'Platz 1 ist der Sieger. Trage nur Fahrer ein, die ins Ziel gekommen sind. Quali, Zeit und Strafe sind freiwillig.' },
-                    { icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Wer ausgefallen ist, kommt nicht in die Platzierungen, sondern wird unten bei „Nicht ins Ziel“ angekreuzt.' },
-                    { icon: 'bi-car-front-fill', title: '3 · Auto je Team', text: 'Für jedes Team das Auto wählen, mit dem es in diesem Rennen gefahren ist.' },
-                    { icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Vorschau kontrollieren und auf „Ergebnis speichern“ klicken. Hinweise erscheinen oben im Formular.' }
+                    { icon: 'bi-flag-fill', title: '1 · Datum & Strecke', text: 'Wann und wo war das Rennen? Beides ist Pflicht.', selector: '#raceDate' },
+                    { icon: 'bi-geo-alt-fill', title: 'Strecke', text: 'Trag die Strecke ein, z. B. „Australien“.', selector: '#raceTrack' },
+                    { icon: 'bi-clipboard-data', title: '2 · Platzierungen', text: 'Platz 1 ist der Sieger. Trage nur Fahrer ein, die ins Ziel gekommen sind. Alles andere ist freiwillig.', selector: '.race-position-block .race-position-select' },
+                    { icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Ausfälle kommen nicht in die Platzierungen — kreuz sie hier unten an.', selector: '.field-groups .field-group' },
+                    { icon: 'bi-car-front-fill', title: '3 · Auto je Team', text: 'Wähle für jedes Team das Auto, mit dem es gefahren ist. Beide Fahrer eines Teams fahren im selben Auto.', selector: '#teamCar_0' },
+                    { icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Hier siehst du die Vorschau. Stimmt alles? Dann klick auf „Ergebnis speichern“ — ich melde mich.', selector: '#enterRaceForm button[type="submit"].btn-lg' }
                 ]
             }
         };
@@ -90,16 +104,90 @@
         let steps = [];
         let index = 0;
         let lastFocus = null;
+        let typeTimer = null;
+        let fullText = '';
+        let typing = false;
+        let posTimer = null;
 
-        const progressEl = document.getElementById('admTutProgress');
-        const stepCountEl = document.getElementById('admTutStepCount');
-        const iconEl = document.getElementById('admTutIcon');
-        const titleEl = document.getElementById('admTutTitle');
-        const textEl = document.getElementById('admTutText');
-        const prevBtn = document.getElementById('admTutPrev');
-        const nextBtn = document.getElementById('admTutNext');
+        const finishTyping = () => {
+            if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
+            typing = false;
+            textEl.textContent = fullText;
+        };
 
-        const render = () => {
+        const typeText = (text) => {
+            finishTyping();
+            fullText = text;
+            if (reduceMotion) { textEl.textContent = text; return; }
+            textEl.textContent = '';
+            typing = true;
+            let i = 0;
+            typeTimer = setInterval(() => {
+                i += 1;
+                textEl.textContent = fullText.slice(0, i);
+                if (i >= fullText.length) finishTyping();
+            }, 16);
+        };
+
+        const resetBubbleAnimation = () => {
+            if (reduceMotion) return;
+            bubble.classList.remove('is-pop');
+            void bubble.offsetWidth;
+            bubble.classList.add('is-pop');
+        };
+
+        const revealTarget = (target) => {
+            if (!target) return;
+            // In zugeklappten Details aufklappen und ggf. den passenden Liga-Tab aktivieren.
+            let node = target;
+            while (node && node !== document.body) {
+                if (node.tagName === 'DETAILS') node.open = true;
+                if (node.hasAttribute && node.hasAttribute('data-league-pane') && node.hidden) {
+                    const key = node.getAttribute('data-league-pane');
+                    const tab = document.querySelector('[data-league-tab="' + key + '"]');
+                    if (tab) tab.click();
+                }
+                node = node.parentElement;
+            }
+        };
+
+        const positionBubble = (target) => {
+            if (!target) return;
+            const rect = target.getBoundingClientRect();
+            const bw = bubble.offsetWidth;
+            const bh = bubble.offsetHeight;
+            const pad = 12;
+            const gap = 16;
+            let left, top, placement = 'below';
+            if (rect.bottom + gap + bh < window.innerHeight - pad) {
+                top = rect.bottom + gap;
+                placement = 'below';
+            } else if (rect.top - gap - bh > pad) {
+                top = rect.top - gap - bh;
+                placement = 'above';
+            } else {
+                top = Math.min(Math.max(pad, rect.top), window.innerHeight - bh - pad);
+                if (rect.right + gap + bw < window.innerWidth - pad) { left = rect.right + gap; placement = 'right'; }
+                else { left = rect.left - gap - bw; placement = 'left'; }
+            }
+            if (left == null) {
+                left = rect.left + rect.width / 2 - bw / 2;
+            }
+            left = Math.min(Math.max(pad, left), window.innerWidth - bw - pad);
+            top = Math.min(Math.max(pad, top), window.innerHeight - bh - pad);
+            bubble.style.left = Math.round(left) + 'px';
+            bubble.style.top = Math.round(top) + 'px';
+            bubble.dataset.placement = placement;
+
+            highlight.style.left = (rect.left - 6) + 'px';
+            highlight.style.top = (rect.top - 6) + 'px';
+            highlight.style.width = (rect.width + 12) + 'px';
+            highlight.style.height = (rect.height + 12) + 'px';
+            highlight.classList.add('is-visible');
+            dim.classList.remove('is-visible');
+        };
+
+        const renderStep = () => {
             const step = steps[index];
             if (!step) return;
             progressEl.replaceChildren();
@@ -108,16 +196,70 @@
                 seg.className = 'adm-tut-seg' + (i < index ? ' is-done' : i === index ? ' is-current' : '');
                 progressEl.appendChild(seg);
             });
-            stepCountEl.textContent = 'Schritt ' + (index + 1) + ' von ' + steps.length;
-            iconEl.innerHTML = '';
+            stepCountEl.textContent = 'Funkspruch ' + (index + 1) + ' von ' + steps.length;
+            iconEl.replaceChildren();
             const ic = document.createElement('i');
             ic.className = 'bi ' + step.icon;
             ic.setAttribute('aria-hidden', 'true');
             iconEl.appendChild(ic);
             titleEl.textContent = step.title;
-            textEl.textContent = step.text;
+            typeText(step.text);
             prevBtn.disabled = index === 0;
             nextBtn.textContent = index === steps.length - 1 ? 'Fertig ✓' : 'Weiter →';
+            resetBubbleAnimation();
+
+            const target = step.selector ? document.querySelector(step.selector) : null;
+            if (target) {
+                revealTarget(target);
+            }
+            if (posTimer) clearTimeout(posTimer);
+            if (target) {
+                bubble.classList.remove('is-centered');
+                bubble.style.left = '-9999px';
+                bubble.style.top = '12px';
+                highlight.classList.remove('is-visible');
+                dim.classList.remove('is-visible');
+                target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+                posTimer = setTimeout(() => positionBubble(target), reduceMotion ? 40 : 320);
+            } else {
+                highlight.classList.remove('is-visible');
+                dim.classList.add('is-visible');
+                bubble.style.left = '';
+                bubble.style.top = '';
+                bubble.classList.add('is-centered');
+                bubble.dataset.placement = 'center';
+            }
+            requestAnimationFrame(() => { if (target) positionBubble(target); });
+        };
+
+        const reposition = () => {
+            if (overlay.hidden) return;
+            const step = steps[index];
+            if (!step || !step.selector) return;
+            const target = document.querySelector(step.selector);
+            if (target) positionBubble(target);
+        };
+
+        const confetti = () => {
+            if (reduceMotion) return;
+            const rect = bubble.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const colors = ['var(--flag)', 'var(--slow)', 'var(--best)', 'var(--wet)', 'var(--fast)'];
+            for (let i = 0; i < 26; i++) {
+                const p = document.createElement('span');
+                p.className = 'adm-tut-confetti';
+                const angle = (Math.PI * 2 * i) / 26;
+                const dist = 90 + Math.random() * 120;
+                p.style.left = cx + 'px';
+                p.style.top = cy + 'px';
+                p.style.background = colors[i % colors.length];
+                p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+                p.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+                p.style.animationDelay = (Math.random() * 80) + 'ms';
+                overlay.appendChild(p);
+                setTimeout(() => p.remove(), 1200);
+            }
         };
 
         const open = () => {
@@ -128,12 +270,16 @@
             overlay.hidden = false;
             fab.setAttribute('aria-expanded', 'true');
             document.body.classList.add('adm-tut-open');
-            render();
+            renderStep();
             nextBtn.focus();
         };
 
         const close = () => {
+            finishTyping();
+            if (posTimer) clearTimeout(posTimer);
             overlay.hidden = true;
+            highlight.classList.remove('is-visible');
+            dim.classList.remove('is-visible');
             fab.setAttribute('aria-expanded', 'false');
             document.body.classList.remove('adm-tut-open');
             if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
@@ -143,24 +289,29 @@
             const next = index + delta;
             if (next < 0 || next >= steps.length) return;
             index = next;
-            render();
+            renderStep();
             nextBtn.focus();
         };
 
         fab.addEventListener('click', open);
         document.querySelectorAll('[data-tutorial-open]').forEach(el => el.addEventListener('click', open));
         document.getElementById('admTutClose').addEventListener('click', close);
-        prevBtn.addEventListener('click', () => go(-1));
-        nextBtn.addEventListener('click', () => { if (index === steps.length - 1) close(); else go(1); });
-        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        prevBtn.addEventListener('click', () => { finishTyping(); go(-1); });
+        nextBtn.addEventListener('click', () => {
+            if (typing) { finishTyping(); return; }
+            if (index === steps.length - 1) { confetti(); close(); }
+            else go(1);
+        });
+        overlay.addEventListener('click', (e) => { if (e.target === overlay || e.target === dim) close(); });
+        window.addEventListener('resize', reposition);
+        window.addEventListener('scroll', reposition, true);
         document.addEventListener('keydown', (e) => {
             if (overlay.hidden) return;
             if (e.key === 'Escape') { e.preventDefault(); close(); }
-            else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
-            else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); if (typing) finishTyping(); else if (index < steps.length - 1) go(1); }
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); finishTyping(); go(-1); }
             else if (e.key === 'Tab') {
-                // Fokus im Dialog halten
-                const focusables = Array.from(overlay.querySelectorAll('button:not([disabled])'));
+                const focusables = Array.from(bubble.querySelectorAll('button:not([disabled])'));
                 if (focusables.length === 0) return;
                 const first = focusables[0];
                 const last = focusables[focusables.length - 1];
