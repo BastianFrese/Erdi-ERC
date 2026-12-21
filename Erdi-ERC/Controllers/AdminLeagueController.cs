@@ -114,6 +114,8 @@ namespace Erdi_ERC.Controllers
             var teamName = (name ?? string.Empty).Trim();
             if (teamName.Length == 0)
                 return Fail("Teamname darf nicht leer sein.");
+            if (teamName.Length > 128)
+                return Fail("Teamname darf höchstens 128 Zeichen haben.");
 
             if (league.Teams.Any(t => t.Id != (teamId ?? 0)
                     && t.Name.Trim().Equals(teamName, StringComparison.OrdinalIgnoreCase)))

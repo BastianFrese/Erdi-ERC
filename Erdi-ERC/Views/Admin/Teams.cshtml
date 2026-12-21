@@ -90,7 +90,7 @@ else
                     </div>
                 </form>
                 <form asp-controller="AdminLeague" asp-action="DeleteTeam" method="post" class="mt-2"
-                      onsubmit="return confirm(@Html.Raw(deletePrompt));">
+                      onsubmit="return confirm(@deletePrompt);">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="leagueId" value="@Model.Id" />
                     <input type="hidden" name="teamId" value="@team.Id" />

@@ -232,6 +232,50 @@ public class AdminLeagueControllerTeamsTests
     }
 
     [Fact]
+    public async Task SaveTeam_nameLongerThan128_rejected()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        AddDriver(ctx, "l1", "Max", 1);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        var result = await ctrl.SaveTeam("l1", null, new string('x', 129), "Max", null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        using var verify = ctx.NewContext();
+        Assert.False(await verify.Teams.AnyAsync());
+        Assert.All(await verify.DriverStandings.ToListAsync(), s => Assert.Null(s.TeamId));
+    }
+
+    [Fact]
+    public async Task SaveTeam_renameToNameOfOtherTeam_rejected()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.Teams.Add(new Team { LeagueId = "l1", Name = "Erstes" });
+        var second = new Team { LeagueId = "l1", Name = "Zweites" };
+        ctx.Db.Teams.Add(second);
+        ctx.Db.SaveChanges();
+        var max = AddDriver(ctx, "l1", "Max", 1);
+        max.TeamId = second.Id;
+        max.Team = second.Name;
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        var result = await ctrl.SaveTeam("l1", second.Id, " erstes ", "Max", null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.NotNull(ctrl.TempData["AdminMessage"]);
+        using var verify = ctx.NewContext();
+        var unchanged = await verify.Teams.SingleAsync(t => t.Id == second.Id);
+        Assert.Equal("Zweites", unchanged.Name);
+        var maxRow = await verify.DriverStandings.SingleAsync(s => s.RowId == max.RowId);
+        Assert.Equal("Zweites", maxRow.Team);
+    }
+
+    [Fact]
     public async Task SaveTeam_sameNameInOtherLeague_allowed()
     {
         using var ctx = new SqliteTestContext();
