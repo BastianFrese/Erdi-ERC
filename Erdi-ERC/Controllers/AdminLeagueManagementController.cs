@@ -5,6 +5,7 @@ using Erdi_ERC.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Erdi_ERC.Controllers
 {
@@ -16,14 +17,16 @@ namespace Erdi_ERC.Controllers
         private readonly IStatsService _statsService;
         private readonly IAdminAuditService _audit;
         private readonly IStaticDataCache _staticCache;
+        private readonly IMemoryCache _cache;
         private readonly ILogger<AdminLeagueManagementController> _logger;
 
-        public AdminLeagueManagementController(AppDbContext db, IStatsService statsService, IAdminAuditService audit, IStaticDataCache staticCache, ILogger<AdminLeagueManagementController> logger)
+        public AdminLeagueManagementController(AppDbContext db, IStatsService statsService, IAdminAuditService audit, IStaticDataCache staticCache, IMemoryCache cache, ILogger<AdminLeagueManagementController> logger)
         {
             _db = db;
             _statsService = statsService;
             _audit = audit;
             _staticCache = staticCache;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -213,6 +216,7 @@ namespace Erdi_ERC.Controllers
                 trackedSource.ArchivedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
                 await ExportArchivedLeagueWorkbookAsync(sourceId, archivedName);
+                _cache.Remove(StatsController.EwigeListeCacheKey);
             }
 
             _staticCache.InvalidateLeagues();
@@ -383,6 +387,7 @@ namespace Erdi_ERC.Controllers
 
                 _staticCache.InvalidateLeagues();
                 _staticCache.InvalidateOverallConstructors();
+                _cache.Remove(StatsController.EwigeListeCacheKey);
                 await _audit.LogAsync("RenameLeagueId", "League", newId, $"OldId={oldId}");
                 await _db.SaveChangesAsync();
 
@@ -423,6 +428,7 @@ namespace Erdi_ERC.Controllers
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
             _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
             await _audit.LogAsync("DeleteLeague", "League", id, $"Name={league.Name}, Archived={league.IsArchived}");
             TempData["AdminMessage"] = $"Liga „{league.Name}“ gelöscht.";
             return RedirectToAction("Index", "Admin");
@@ -447,6 +453,7 @@ namespace Erdi_ERC.Controllers
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
             _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
 
             await ExportArchivedLeagueWorkbookAsync(league.Id, normalizedArchivedName);
 
@@ -461,12 +468,22 @@ namespace Erdi_ERC.Controllers
             var league = await _db.Leagues.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (league is null) return NotFound();
 
+            // Archiv-Snapshot-Sheets entfernen, bevor der alte Name vergessen wird — sonst
+            // stehen sie in der Ewigen Liste doppelt neben der wieder aktiven Liga.
+            var archivedName = league.ArchivedName?.Trim();
+
             league.IsArchived = false;
             league.ArchivedName = null;
             league.ArchivedAt = null;
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
             _staticCache.InvalidateOverallConstructors();
+            _cache.Remove(StatsController.EwigeListeCacheKey);
+
+            if (!string.IsNullOrWhiteSpace(archivedName))
+            {
+                DeleteArchivedLeagueWorkbookSheets(archivedName);
+            }
 
             await _audit.LogAsync("UnarchiveLeague", "League", id, "League re-opened as active");
             TempData["AdminMessage"] = $"Liga '{league.Name}' ist wieder aktiv.";
@@ -498,8 +515,9 @@ namespace Erdi_ERC.Controllers
             var legsForLeague = await _db.RaceWeekendLegs.Where(x => x.LeagueId == id).ToListAsync();
             var penalties = await _db.LeaguePenalties.Where(x => x.LeagueId == id).ToListAsync();
             var undoEntries = await _db.RaceUndoEntries.Where(x => x.LeagueId == id).ToListAsync();
+            var teams = await _db.Teams.AsTracking().Where(x => x.LeagueId == id).ToListAsync();
 
-            // Atomar: schlägt ein RemoveRange fehl, bleiben alle 5 Entitäten erhalten —
+            // Atomar: schlägt ein RemoveRange fehl, bleiben alle Entitäten erhalten —
             // ein teilweiser Clear würde inkonsistente Ligen-Stände erzeugen.
             await using var tx = await _db.Database.BeginTransactionAsync();
             try
@@ -509,6 +527,9 @@ namespace Erdi_ERC.Controllers
                 if (legsForLeague.Count > 0) _db.RaceWeekendLegs.RemoveRange(legsForLeague);
                 if (penalties.Count > 0) _db.LeaguePenalties.RemoveRange(penalties);
                 if (undoEntries.Count > 0) _db.RaceUndoEntries.RemoveRange(undoEntries);
+                // Teams mit entfernen (RaceTeamCars per Cascade) — sonst bleibt die geleerte
+                // Liga im Team-Modus.
+                if (teams.Count > 0) _db.Teams.RemoveRange(teams);
 
                 await _db.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -522,7 +543,8 @@ namespace Erdi_ERC.Controllers
             }
 
             _staticCache.InvalidateOverallConstructors();
-            await _audit.LogAsync("ClearLeagueData", "League", id, $"Cleared all league data (Standings={standings.Count}, Races={raceResults.Count}, Legs={legsForLeague.Count}, Penalties={penalties.Count}, Undo={undoEntries.Count})");
+            _cache.Remove(StatsController.EwigeListeCacheKey);
+            await _audit.LogAsync("ClearLeagueData", "League", id, $"Cleared all league data (Standings={standings.Count}, Races={raceResults.Count}, Legs={legsForLeague.Count}, Penalties={penalties.Count}, Undo={undoEntries.Count}, Teams={teams.Count})");
             TempData["AdminMessage"] = league.IsArchived
                 ? $"Liga '{league.Name}' wurde geleert. Archiv-Snapshot (.xlsx) wurde vorher aktualisiert."
                 : $"Liga '{league.Name}' wurde vollständig geleert und ist bereit für neue Saison-Daten.";
@@ -559,18 +581,6 @@ namespace Erdi_ERC.Controllers
         }
 
         // ---- Helpers ----
-        private static string BuildWorksheetName(string value)
-        {
-            var invalid = Path.GetInvalidFileNameChars().Concat(new[] { '[', ']', '*', '?', '/', '\\', ':' }).ToHashSet();
-            var cleaned = new string((value ?? string.Empty).Where(c => !invalid.Contains(c)).ToArray()).Trim();
-            if (string.IsNullOrWhiteSpace(cleaned))
-            {
-                cleaned = "Liga";
-            }
-
-            return cleaned.Length <= 31 ? cleaned : cleaned[..31];
-        }
-
         private static string ResolveTeamForExport(League league, RaceResult race, string? driverName)
         {
             if (string.IsNullOrWhiteSpace(driverName)) return "";
@@ -650,8 +660,8 @@ namespace Erdi_ERC.Controllers
 
             using var workbook = LoadOrCreateWorkbook(workbookPath);
 
-            var driverSheetName = BuildWorksheetName($"{archivedName} - Fahrer");
-            var teamSheetName = BuildWorksheetName($"{archivedName} - Teams");
+            var driverSheetName = EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Fahrer");
+            var teamSheetName = EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Teams");
 
             if (workbook.Worksheets.Any(x => x.Name == driverSheetName))
             {
@@ -740,12 +750,71 @@ namespace Erdi_ERC.Controllers
             driverSheet.Columns().AdjustToContents();
             teamSheet.Columns().AdjustToContents();
 
-            // Nie in die laufende Datei schreiben: SaveAs direkt auf active.xlsx hinterlässt
-            // bei Abbruch eine halbe Arbeitsmappe (Vorfall 29.07.: zwei Sheets deklariert,
-            // ihre Parts fehlen, danach wirft jeder Seitenaufruf ArgumentOutOfRangeException).
-            // ClosedXML leitet das Speicherformat aus der Dateiendung ab; ".tmp" wird
-            // deshalb abgelehnt ("Extension 'tmp' is not supported"). Temporär mit
-            // .xlsx-Endung schreiben, danach auf den echten Pfad verschieben.
+            SaveWorkbookAtomically(workbook, workbookPath);
+        }
+
+        /// <summary>
+        /// Entfernt die Archiv-Snapshot-Sheets einer Liga aus der Ewigen-Liste-Arbeitsmappe.
+        /// Fehlt die Datei oder sind die Sheets nicht da, passiert nichts.
+        /// </summary>
+        private void DeleteArchivedLeagueWorkbookSheets(string archivedName)
+        {
+            var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+            var workbookPath = EwigeWorkbookHelper.GetPath(env);
+            if (!System.IO.File.Exists(workbookPath))
+            {
+                return;
+            }
+
+            var removedAny = false;
+            var emptyAfterDelete = false;
+            using (var workbook = LoadOrCreateWorkbook(workbookPath))
+            {
+                var sheetNames = new[]
+                {
+                    EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Fahrer"),
+                    EwigeWorkbookHelper.BuildSheetName($"{archivedName} - Teams")
+                }.Distinct().ToList();
+
+                foreach (var sheetName in sheetNames)
+                {
+                    if (!workbook.Worksheets.Any(x => x.Name == sheetName))
+                    {
+                        continue;
+                    }
+
+                    workbook.Worksheet(sheetName).Delete();
+                    removedAny = true;
+                }
+
+                if (removedAny)
+                {
+                    emptyAfterDelete = workbook.Worksheets.Count == 0;
+                    if (!emptyAfterDelete)
+                    {
+                        SaveWorkbookAtomically(workbook, workbookPath);
+                    }
+                }
+            }
+
+            // ClosedXML kann eine Mappe ohne Blatt nicht speichern — war nur der Snapshot drin,
+            // ist die Datei selbst leer und wird entfernt (Stats fällt ohne Datei sauber zurück).
+            if (emptyAfterDelete)
+            {
+                System.IO.File.Delete(workbookPath);
+            }
+        }
+
+        /// <summary>
+        /// Nie in die laufende Datei schreiben: SaveAs direkt auf active.xlsx hinterlässt
+        /// bei Abbruch eine halbe Arbeitsmappe (Vorfall 29.07.: zwei Sheets deklariert,
+        /// ihre Parts fehlen, danach wirft jeder Seitenaufruf ArgumentOutOfRangeException).
+        /// ClosedXML leitet das Speicherformat aus der Dateiendung ab; ".tmp" wird
+        /// deshalb abgelehnt ("Extension 'tmp' is not supported"). Temporär mit
+        /// .xlsx-Endung schreiben, danach auf den echten Pfad verschieben.
+        /// </summary>
+        private static void SaveWorkbookAtomically(ClosedXML.Excel.XLWorkbook workbook, string workbookPath)
+        {
             var tempPath = workbookPath + ".tmp.xlsx";
             var backupPath = workbookPath + ".bak";
             workbook.SaveAs(tempPath);

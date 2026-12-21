@@ -27,6 +27,7 @@ public class AdminLeagueManagementCloneLeagueTests
             new NoopStats(),
             new NoopAudit(),
             cache,
+            new MemoryCache(new MemoryCacheOptions()),
             NullLogger<AdminLeagueManagementController>.Instance);
         ctrl.TempData = new TempDataDictionary(new DefaultHttpContext(), new NullTempDataProvider());
         TestAuthHelper.AttachContext(ctrl, TestAuthHelper.CreateAdminContext("admin1", "Admin"));

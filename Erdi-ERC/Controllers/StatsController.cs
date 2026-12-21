@@ -781,7 +781,7 @@ namespace Erdi_ERC.Controllers
 
                 var driverSheet = new EwigeListeSheetViewModel
                 {
-                    Name = $"{leagueLabel} - Fahrer",
+                    Name = EwigeWorkbookHelper.BuildSheetName($"{leagueLabel} - Fahrer"),
                     Rows = new List<List<string>> { driverHeader }
                 };
 
@@ -875,7 +875,7 @@ namespace Erdi_ERC.Controllers
 
                 var teamSheet = new EwigeListeSheetViewModel
                 {
-                    Name = $"{leagueLabel} - Teams",
+                    Name = EwigeWorkbookHelper.BuildSheetName($"{leagueLabel} - Teams"),
                     Rows = new List<List<string>> { teamHeader }
                 };
 

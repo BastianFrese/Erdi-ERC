@@ -36,6 +36,7 @@ public class AdminLeagueManagementControllerSettingsTests
             new NoopStats(),
             new NoopAudit(),
             cache,
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
             NullLogger<AdminLeagueManagementController>.Instance);
         var httpCtx = TestAuthHelper.CreateAdminContext("admin1", "Admin");
         if (contentRoot is not null)
@@ -178,11 +179,20 @@ public class AdminLeagueManagementControllerSettingsTests
         ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga", IsArchived = true, ArchivedName = "Liga" });
         ctx.Db.SaveChanges();
 
-        var cache = new CountingStaticCache();
-        var ctrl = BuildController(ctx, cache);
-        await ctrl.UnarchiveLeague("l1");
+        var tempRoot = Path.Combine(Path.GetTempPath(), "erdi-unarchive-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var cache = new CountingStaticCache();
+            var ctrl = BuildController(ctx, cache, tempRoot);
+            await ctrl.UnarchiveLeague("l1");
 
-        Assert.Equal(1, cache.InvalidateOverallConstructorsCalls);
+            Assert.Equal(1, cache.InvalidateOverallConstructorsCalls);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { /* Windows File-Handle */ }
+        }
     }
 
     [Fact]
