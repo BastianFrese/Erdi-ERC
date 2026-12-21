@@ -49,5 +49,6 @@ namespace Erdi_ERC.Models
         // Navigation
         public List<DriverStanding> Standings { get; set; } = new();
         public List<RaceResult> Races { get; set; } = new();
+        public List<Team> Teams { get; set; } = new();
     }
 }

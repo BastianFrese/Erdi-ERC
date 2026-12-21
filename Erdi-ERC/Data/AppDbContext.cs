@@ -9,7 +9,9 @@ namespace Erdi_ERC.Data
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
         public DbSet<League> Leagues => Set<League>();
+        public DbSet<Team> Teams => Set<Team>();
         public DbSet<DriverStanding> DriverStandings => Set<DriverStanding>();
+        public DbSet<RaceTeamCar> RaceTeamCars => Set<RaceTeamCar>();
         public DbSet<RaceResult> RaceResults => Set<RaceResult>();
         public DbSet<RaceFinish> RaceFinishes => Set<RaceFinish>();
         public DbSet<RaceWeekend> RaceWeekends => Set<RaceWeekend>();
@@ -91,6 +93,19 @@ namespace Erdi_ERC.Data
                     .WithOne()
                     .HasForeignKey(x => x.LeagueId)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(x => x.Teams)
+                    .WithOne()
+                    .HasForeignKey(x => x.LeagueId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Team>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.Property(x => x.LeagueId).HasMaxLength(64).IsRequired();
+                b.Property(x => x.Name).HasMaxLength(128).IsRequired();
+                b.HasIndex(x => new { x.LeagueId, x.Name }).IsUnique();
             });
 
             modelBuilder.Entity<DriverStanding>(b =>
@@ -109,6 +124,22 @@ namespace Erdi_ERC.Data
                 b.HasIndex(x => new { x.LeagueId, x.Driver });
                 b.HasIndex(x => new { x.LeagueId, x.DriverNumber }).IsUnique();
                 b.HasIndex(x => x.Driver);
+                b.HasIndex(x => x.TeamId);
+                b.HasOne<Team>()
+                    .WithMany()
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<RaceTeamCar>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.Property(x => x.Car).HasMaxLength(128);
+                b.HasIndex(x => new { x.RaceResultId, x.TeamId }).IsUnique();
+                b.HasOne<Team>()
+                    .WithMany()
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<RaceResult>(b =>
@@ -133,6 +164,10 @@ namespace Erdi_ERC.Data
                     .HasForeignKey(x => x.RaceResultId)
                     .OnDelete(DeleteBehavior.Cascade);
                 b.HasMany(x => x.GuestAssignments)
+                    .WithOne()
+                    .HasForeignKey(x => x.RaceResultId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                b.HasMany(x => x.TeamCars)
                     .WithOne()
                     .HasForeignKey(x => x.RaceResultId)
                     .OnDelete(DeleteBehavior.Cascade);

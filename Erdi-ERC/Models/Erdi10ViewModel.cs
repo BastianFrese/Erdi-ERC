@@ -81,6 +81,9 @@ namespace Erdi_ERC.Models
         public int Position { get; set; }
         public string Driver { get; set; } = string.Empty;
         public string Team { get; set; } = string.Empty;
+        /// <summary>Zugeordnetes Zweier-Team (Quelle der Wahrheit für die Teamwertung).
+        /// Der Text <see cref="Team"/> bleibt als Anzeige-Cache erhalten.</summary>
+        public int? TeamId { get; set; }
         public int? DriverNumber { get; set; }
         /// <summary>Dezimal, weil abgebrochene Rennen Bruchteile vergeben (50 % aus 25 = 12,5).</summary>
         public decimal Points { get; set; }
@@ -115,6 +118,7 @@ namespace Erdi_ERC.Models
         public List<RaceFinish> Finishes { get; set; } = new();
         public List<RaceReserveAssignment> ReserveAssignments { get; set; } = new();
         public List<RaceGuestAssignment> GuestAssignments { get; set; } = new();
+        public List<RaceTeamCar> TeamCars { get; set; } = new();
     }
 
     public class RaceFinish
