@@ -843,6 +843,7 @@ namespace Erdi_ERC.Controllers
 
             var league = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == leagueId);
 
             if (league is null) return NotFound();
@@ -856,7 +857,8 @@ namespace Erdi_ERC.Controllers
             string[]? dnfDrivers, string[]? reserveDrivers, string[]? reserveMainDrivers,
             GuestAssignmentInput[]? guestAssignments = null,
             string[]? qualiPositions = null,
-            int pointsPercent = RacePointsFactor.Full)
+            int pointsPercent = RacePointsFactor.Full,
+            TeamCarInput[]? teamCars = null)
         {
             if (string.IsNullOrWhiteSpace(leagueId) || string.IsNullOrWhiteSpace(track))
             {
@@ -890,6 +892,7 @@ namespace Erdi_ERC.Controllers
             await _db.SaveChangesAsync();
 
             var resolvedGuests = await ApplyRaceEntriesAsync(race, fastestLapDriver, positions, raceTimes, penaltySeconds, dnfDrivers, reserveDrivers, reserveMainDrivers, guestAssignments, qualiPositions);
+            await ApplyRaceTeamCarsAsync(race, leagueId, teamCars);
             await _db.SaveChangesAsync();
             await RecalculateAsync(leagueId);
 
@@ -924,11 +927,13 @@ namespace Erdi_ERC.Controllers
             var race = await _db.RaceResults
                 .Include(r => r.Finishes)
                 .Include(r => r.ReserveAssignments)
+                .Include(r => r.TeamCars)
                 .FirstOrDefaultAsync(r => r.RowId == rowId);
             if (race is null) return NotFound();
 
             var league = await _db.Leagues
                 .Include(l => l.Standings)
+                .Include(l => l.Teams)
                 .FirstOrDefaultAsync(l => l.Id == race.LeagueId);
             if (league is null) return NotFound();
 
@@ -944,7 +949,8 @@ namespace Erdi_ERC.Controllers
             string[]? dnfDrivers, string[]? reserveDrivers, string[]? reserveMainDrivers,
             GuestAssignmentInput[]? guestAssignments = null,
             string[]? qualiPositions = null,
-            int pointsPercent = RacePointsFactor.Full)
+            int pointsPercent = RacePointsFactor.Full,
+            TeamCarInput[]? teamCars = null)
         {
             if (string.IsNullOrWhiteSpace(leagueId) || string.IsNullOrWhiteSpace(track))
             {
@@ -976,6 +982,7 @@ namespace Erdi_ERC.Controllers
             race.Track = track.Trim();
             race.PointsPercent = RacePointsFactor.Normalize(pointsPercent);
             var resolvedGuests = await ApplyRaceEntriesAsync(race, fastestLapDriver, positions, raceTimes, penaltySeconds, dnfDrivers, reserveDrivers, reserveMainDrivers, guestAssignments, qualiPositions);
+            await ApplyRaceTeamCarsAsync(race, leagueId, teamCars);
 
             await _db.SaveChangesAsync();
             await RecalculateAsync(leagueId);
@@ -1172,6 +1179,71 @@ namespace Erdi_ERC.Controllers
         }
 
         /// <summary>
+        /// Übernimmt die Auto-Auswahl je Team aus dem Renn-Formular in <see cref="RaceTeamCar"/>.
+        /// Nur Teams der eigenen Liga zählen; der Auto-Name wird gegen <see cref="F1TeamsHelper.Teams"/>
+        /// auf den kanonischen Namen abgebildet (unbekannt = leer). Leer entfernt eine bestehende
+        /// Zeile, Teams ohne Input bleiben unangetastet. Der Aufrufer ruft anschließend SaveChanges.
+        /// </summary>
+        private async Task ApplyRaceTeamCarsAsync(
+            RaceResult race, string leagueId, TeamCarInput[]? inputs, CancellationToken ct = default)
+        {
+            if (inputs is null || inputs.Length == 0) return;
+
+            var validTeamIds = (await _db.Teams
+                    .Where(t => t.LeagueId == leagueId)
+                    .Select(t => t.Id)
+                    .ToListAsync(ct))
+                .ToHashSet();
+
+            var existing = await _db.RaceTeamCars.AsTracking()
+                .Where(c => c.RaceResultId == race.RowId)
+                .ToListAsync(ct);
+
+            foreach (var input in inputs)
+            {
+                if (input is null || !validTeamIds.Contains(input.TeamId)) continue;
+
+                var car = CanonicalCarName(input.Car);
+                var row = existing.FirstOrDefault(c => c.TeamId == input.TeamId);
+
+                if (string.IsNullOrEmpty(car))
+                {
+                    if (row is not null)
+                    {
+                        _db.RaceTeamCars.Remove(row);
+                        existing.Remove(row);
+                    }
+                    continue;
+                }
+
+                if (row is not null)
+                {
+                    row.Car = car;
+                }
+                else
+                {
+                    var added = new RaceTeamCar
+                    {
+                        RaceResultId = race.RowId,
+                        TeamId = input.TeamId,
+                        Car = car
+                    };
+                    _db.RaceTeamCars.Add(added);
+                    existing.Add(added);
+                }
+            }
+        }
+
+        private static string CanonicalCarName(string? raw)
+        {
+            var trimmed = raw?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+            var match = F1TeamsHelper.Teams
+                .FirstOrDefault(t => t.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+            return match?.Name ?? string.Empty;
+        }
+
+        /// <summary>
         /// Validiert die Gast-Zuordnungen für ein Rennen:
         /// - Jeder <see cref="GuestAssignmentInput"/> muss einen Guest-Namen UND einen
         ///   MainDriver (Liga-Hauptfahrer ODER Sentinel) haben.
@@ -1269,6 +1341,13 @@ namespace Erdi_ERC.Controllers
             public string MainDriver { get; set; } = string.Empty;
         }
 
+        /// <summary>Form-Binding für das Auto eines Zweier-Teams im Rennen (siehe EnterRace.cshtml).</summary>
+        public class TeamCarInput
+        {
+            public int TeamId { get; set; }
+            public string? Car { get; set; }
+        }
+
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveRace(int rowId, string leagueId, DateTime date, string track, string? winner = null, string? fastestLap = null, int pointsPercent = RacePointsFactor.Full)
         {
@@ -1291,6 +1370,7 @@ namespace Erdi_ERC.Controllers
             var race = await _db.RaceResults
                 .Include(r => r.Finishes)
                 .Include(r => r.ReserveAssignments)
+                .Include(r => r.TeamCars)
                 .FirstOrDefaultAsync(r => r.RowId == rowId);
 
             if (race is null) return NotFound();
@@ -1325,6 +1405,12 @@ namespace Erdi_ERC.Controllers
                     {
                         ReserveDriver = r.ReserveDriver,
                         MainDriver = r.MainDriver
+                    }).ToList(),
+                TeamCars = race.TeamCars
+                    .Select(c => new RaceTeamCarSnapshot
+                    {
+                        TeamId = c.TeamId,
+                        Car = c.Car
                     }).ToList()
             });
 
@@ -1339,6 +1425,7 @@ namespace Erdi_ERC.Controllers
 
             _db.RaceFinishes.RemoveRange(race.Finishes);
             _db.RaceReserveAssignments.RemoveRange(race.ReserveAssignments);
+            _db.RaceTeamCars.RemoveRange(race.TeamCars);
             _db.RaceResults.Remove(race);
             await _db.SaveChangesAsync();
             await RecalculateAsync(realLeagueId);
@@ -1412,6 +1499,16 @@ namespace Erdi_ERC.Controllers
                     RaceResultId = restored.RowId,
                     ReserveDriver = r.ReserveDriver,
                     MainDriver = r.MainDriver
+                });
+            }
+            foreach (var c in payload.TeamCars)
+            {
+                if (c.TeamId <= 0 || string.IsNullOrWhiteSpace(c.Car)) continue;
+                _db.RaceTeamCars.Add(new RaceTeamCar
+                {
+                    RaceResultId = restored.RowId,
+                    TeamId = c.TeamId,
+                    Car = c.Car
                 });
             }
 

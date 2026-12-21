@@ -1,5 +1,6 @@
 @model Erdi_ERC.Models.League
 @using System.Text.Json
+@using Erdi_ERC.Helpers
 
 @{
     ViewData["Title"] = $"Rennen eintragen - {Model.Name}";
@@ -177,6 +178,34 @@
                         <div class="form-text">100 % = regulär gewertet. 50 % / 75 % bei Rennabbruch — die Tabelle zeigt dann Bruchteile (50 % aus 25 = 12,5).</div>
                     </div>
                 </div>
+
+                @if (Model.Teams.Any())
+                {
+                    <div class="border rounded p-3 mb-4">
+                        <h6 class="mb-3 small text-uppercase"><i class="bi bi-car-front-fill me-1"></i>Auto je Team</h6>
+                        <div class="row g-2">
+                            @{
+                                var teamCarIndex = 0;
+                            }
+                            @foreach (var team in Model.Teams)
+                            {
+                                var ti = teamCarIndex++;
+                                var prefillCar = existing?.TeamCars.FirstOrDefault(c => c.TeamId == team.Id)?.Car ?? string.Empty;
+                                <div class="col-md-6">
+                                    <input type="hidden" name="teamCars[@ti].TeamId" value="@team.Id" />
+                                    <label class="form-label small">@team.Name</label>
+                                    <select class="form-select form-select-sm" name="teamCars[@ti].Car">
+                                        <option value="">– nicht erfasst</option>
+                                        @foreach (var f1Team in F1TeamsHelper.Teams)
+                                        {
+                                            <option value="@f1Team.Name" selected="@(string.Equals(f1Team.Name, prefillCar, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@f1Team.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
 
                 <div class="border rounded p-3 mb-4">
                     <label class="form-label small mb-1"><i class="bi bi-person-plus me-1"></i>Gastfahrer aus einer anderen Liga aufnehmen</label>
