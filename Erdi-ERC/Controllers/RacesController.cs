@@ -105,7 +105,7 @@ namespace Erdi_ERC.Controllers
             // Liste der berücksichtigten Ligen (für Subtitle / Banner) — Read-only, klein.
             var leagues = await _db.Leagues
                 .AsNoTracking()
-                .Where(l => l.CountsTowardOverall && !l.Teams.Any())
+                .Where(l => l.CountsTowardOverall && !l.IsArchived && !l.Teams.Any())
                 .OrderBy(l => l.SortOrder)
                 .ThenBy(l => l.Name)
                 .Select(l => new { l.Id, l.Name })

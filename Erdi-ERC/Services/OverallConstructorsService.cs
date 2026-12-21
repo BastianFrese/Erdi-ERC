@@ -27,7 +27,7 @@ namespace Erdi_ERC.Services
     /// </summary>
     public class OverallConstructorsService
     {
-        private const string CacheKey = "overall-constructors:v2";
+        public const string CacheKey = "overall-constructors:v2";
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(2);
 
         /// <summary>
@@ -83,12 +83,15 @@ namespace Erdi_ERC.Services
             return result;
         }
 
+        /// <summary>Entfernt das gecachte Ergebnis, sodass der nächste Aufruf neu rechnet.</summary>
+        public void InvalidateCache() => _cache.Remove(CacheKey);
+
         private async Task<List<OverallConstructorRow>> ComputeUncachedAsync(CancellationToken cancellationToken)
         {
             var leagues = await _db.Leagues
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Where(l => l.CountsTowardOverall && !l.Teams.Any())
+                .Where(l => l.CountsTowardOverall && !l.IsArchived && !l.Teams.Any())
                 .Include(l => l.Standings)
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
@@ -101,7 +104,10 @@ namespace Erdi_ERC.Services
 
             foreach (var league in leagues)
             {
+                // Bei gesetzter CurrentSeason zählen nur Rennen genau dieser Saison;
+                // Rennen ohne Season zählen nur, solange die Liga keine aktuelle Saison hat.
                 var orderedRaces = league.Races
+                    .Where(r => string.IsNullOrWhiteSpace(league.CurrentSeason) || r.Season == league.CurrentSeason)
                     .OrderBy(r => r.Date)
                     .ThenBy(r => r.RowId)
                     .ToList();

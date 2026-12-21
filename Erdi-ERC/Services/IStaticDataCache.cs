@@ -19,5 +19,6 @@ namespace Erdi_ERC.Services
 
         void InvalidateAchievementDefinitions();
         void InvalidateLeagues();
+        void InvalidateOverallConstructors();
     }
 }

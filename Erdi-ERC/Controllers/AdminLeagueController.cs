@@ -45,6 +45,7 @@ namespace Erdi_ERC.Controllers
         {
             await _stats.RebuildLeagueStandingsAsync(leagueId);
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
         }
 
         // ---- Teams (Zweier-Teams) ----
@@ -152,6 +153,7 @@ namespace Erdi_ERC.Controllers
             }
 
             await _db.SaveChangesAsync();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("SaveTeam", "Team", team.Id.ToString(),
                 $"League={leagueId}, Name={team.Name}, Drivers={string.Join(", ", matched.Select(m => m.Driver?.Trim()))}");
             TempData["AdminMessage"] = $"Team '{team.Name}' gespeichert.";
@@ -188,6 +190,7 @@ namespace Erdi_ERC.Controllers
 
             _db.Teams.Remove(team);
             await _db.SaveChangesAsync();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("DeleteTeam", "Team", teamId.ToString(), $"League={leagueId}, Name={team.Name}");
             TempData["AdminMessage"] = $"Team '{team.Name}' gelöscht.";
             return RedirectToAction(nameof(Teams), new { leagueId });

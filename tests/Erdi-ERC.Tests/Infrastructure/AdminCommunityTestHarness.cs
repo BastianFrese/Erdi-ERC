@@ -75,6 +75,7 @@ public static class AdminCommunityTestHarness
             => Task.FromResult<IReadOnlyList<League>>(Array.Empty<League>());
         public void InvalidateAchievementDefinitions() { }
         public void InvalidateLeagues() { }
+        public void InvalidateOverallConstructors() { }
     }
 
     public sealed class NoopContentService : ICommunityContentService

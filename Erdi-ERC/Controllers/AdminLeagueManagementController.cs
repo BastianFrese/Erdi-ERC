@@ -158,7 +158,14 @@ namespace Erdi_ERC.Controllers
                 Id = finalId,
                 Name = newName.Trim(),
                 Description = source.Description,
-                SortOrder = maxSort + 1
+                SortOrder = maxSort + 1,
+                Capacity = source.Capacity,
+                DropWorstResults = source.DropWorstResults,
+                CurrentSeason = source.CurrentSeason,
+                NextSeason = source.NextSeason,
+                ApplicationsOpenForNextSeason = source.ApplicationsOpenForNextSeason,
+                CountsTowardOverall = source.CountsTowardOverall,
+                AcceptsApplications = source.AcceptsApplications
             };
             _db.Leagues.Add(newLeague);
 
@@ -209,6 +216,7 @@ namespace Erdi_ERC.Controllers
             }
 
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("CloneLeague", "League", finalId,
                 $"From={sourceId}, Drivers={source.Standings.Count}, ArchivedSource={archiveSource}");
             TempData["AdminMessage"] = archiveSource
@@ -242,7 +250,7 @@ namespace Erdi_ERC.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> UpdateLeague(string id, string name, string? description, int sortOrder = 0, int? capacity = null, int? dropWorstResults = null, string? currentSeason = null, string? nextSeason = null, bool applicationsOpenForNextSeason = false, bool countsTowardOverall = true, bool acceptsApplications = false)
+        public async Task<IActionResult> UpdateLeague(string id, string name, string? description, int sortOrder = 0, int? capacity = null, int? dropWorstResults = null, string? currentSeason = null, string? nextSeason = null, bool applicationsOpenForNextSeason = false, bool countsTowardOverall = false, bool acceptsApplications = false)
         {
             var league = await _db.Leagues.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (league is null) return NotFound();
@@ -275,6 +283,7 @@ namespace Erdi_ERC.Controllers
                 // Drop-Scores wirken auf die abgeleiteten Punkte → Tabelle neu berechnen.
                 await _statsService.RebuildLeagueStandingsAsync(id);
                 _staticCache.InvalidateLeagues();
+                _staticCache.InvalidateOverallConstructors();
                 await _audit.LogAsync("UpdateLeague", "League", id,
                     $"Name={newName}, CountsTowardOverall={league.CountsTowardOverall}, DropWorst={league.DropWorstResults}");
                 await _db.SaveChangesAsync();
@@ -373,6 +382,7 @@ namespace Erdi_ERC.Controllers
                 await tx.CommitAsync();
 
                 _staticCache.InvalidateLeagues();
+                _staticCache.InvalidateOverallConstructors();
                 await _audit.LogAsync("RenameLeagueId", "League", newId, $"OldId={oldId}");
                 await _db.SaveChangesAsync();
 
@@ -412,6 +422,7 @@ namespace Erdi_ERC.Controllers
             _db.Leagues.Remove(league);
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("DeleteLeague", "League", id, $"Name={league.Name}, Archived={league.IsArchived}");
             TempData["AdminMessage"] = $"Liga „{league.Name}“ gelöscht.";
             return RedirectToAction("Index", "Admin");
@@ -435,6 +446,7 @@ namespace Erdi_ERC.Controllers
             league.ArchivedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
 
             await ExportArchivedLeagueWorkbookAsync(league.Id, normalizedArchivedName);
 
@@ -454,6 +466,7 @@ namespace Erdi_ERC.Controllers
             league.ArchivedAt = null;
             await _db.SaveChangesAsync();
             _staticCache.InvalidateLeagues();
+            _staticCache.InvalidateOverallConstructors();
 
             await _audit.LogAsync("UnarchiveLeague", "League", id, "League re-opened as active");
             TempData["AdminMessage"] = $"Liga '{league.Name}' ist wieder aktiv.";
@@ -508,6 +521,7 @@ namespace Erdi_ERC.Controllers
                 return RedirectToAction(nameof(EditLeague), new { id });
             }
 
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("ClearLeagueData", "League", id, $"Cleared all league data (Standings={standings.Count}, Races={raceResults.Count}, Legs={legsForLeague.Count}, Penalties={penalties.Count}, Undo={undoEntries.Count})");
             TempData["AdminMessage"] = league.IsArchived
                 ? $"Liga '{league.Name}' wurde geleert. Archiv-Snapshot (.xlsx) wurde vorher aktualisiert."
@@ -526,6 +540,7 @@ namespace Erdi_ERC.Controllers
             }
 
             await _statsService.RebuildLeagueStandingsAsync(id);
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("RebuildLeagueStats", "League", id, "Manual rebuild for single league");
             TempData["AdminMessage"] = $"Statistiken für Liga '{id}' wurden neu berechnet.";
 
@@ -537,6 +552,7 @@ namespace Erdi_ERC.Controllers
         public async Task<IActionResult> RebuildAllStats()
         {
             await _statsService.RebuildAllLeagueStandingsAsync();
+            _staticCache.InvalidateOverallConstructors();
             await _audit.LogAsync("RebuildAllStats", "League", "*", "Manual rebuild for all leagues");
             TempData["AdminMessage"] = "Alle Liga-Statistiken wurden neu berechnet.";
             return RedirectToAction("Index", "Admin");

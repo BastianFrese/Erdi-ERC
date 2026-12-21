@@ -416,6 +416,102 @@ public class OverallConstructorsServiceTests
         Assert.Equal("mercedes", mercedes.CssKey);
     }
 
+    // ---- Archiv / Saison-Filter / Cache-Invalidierung ---------------------------------------
+
+    [Fact]
+    public async Task ComputeAsync_excludesArchivedLeagues()
+    {
+        var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "old", IsArchived = true });
+        ctx.Db.SaveChanges();
+        AddLeagueWithRace(ctx, "old", "Alpha", "Mercedes", ("Alpha", 1));
+        AddLeagueWithRace(ctx, "active", "Gamma", "Ferrari", ("Gamma", 2));
+
+        var service = new OverallConstructorsService(ctx.Db, NewCache(), F1Scoring());
+        var rows = await service.ComputeAsync();
+
+        var ferrari = Assert.Single(rows);
+        Assert.Equal("Ferrari", ferrari.DisplayName);
+        Assert.Equal(21, ferrari.Points);
+    }
+
+    [Fact]
+    public async Task ComputeAsync_filtersRacesByLeagueCurrentSeason()
+    {
+        var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "pro", CurrentSeason = "2027" });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "pro", Driver = "Alpha", Team = "Mercedes" });
+        ctx.Db.SaveChanges();
+
+        var current = new RaceResult { LeagueId = "pro", Date = DateTime.UtcNow.AddDays(-1), Track = "Aktuell", Season = "2027" };
+        var old = new RaceResult { LeagueId = "pro", Date = DateTime.UtcNow.AddDays(-2), Track = "Alt", Season = "2026" };
+        var seasonless = new RaceResult { LeagueId = "pro", Date = DateTime.UtcNow.AddDays(-3), Track = "Ohne Saison", Season = null };
+        ctx.Db.RaceResults.AddRange(current, old, seasonless);
+        ctx.Db.SaveChanges();
+        ctx.Db.RaceFinishes.AddRange(
+            new RaceFinish { RaceResultId = current.RowId, Driver = "Alpha", Position = 1 },
+            new RaceFinish { RaceResultId = old.RowId, Driver = "Alpha", Position = 2 },
+            new RaceFinish { RaceResultId = seasonless.RowId, Driver = "Alpha", Position = 3 });
+        ctx.Db.SaveChanges();
+
+        var service = new OverallConstructorsService(ctx.Db, NewCache(), F1Scoring());
+        var rows = await service.ComputeAsync();
+
+        var mercedes = Assert.Single(rows);
+        Assert.Equal(25, mercedes.Points); // nur das Rennen der Saison 2027
+        Assert.Equal(1, mercedes.Events);
+    }
+
+    [Fact]
+    public async Task ComputeAsync_racesWithoutSeasonCount_whenCurrentSeasonIsEmpty()
+    {
+        var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "pro", CurrentSeason = null });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "pro", Driver = "Alpha", Team = "Mercedes" });
+        ctx.Db.SaveChanges();
+
+        var seasonless = new RaceResult { LeagueId = "pro", Date = DateTime.UtcNow.AddDays(-1), Track = "Ohne Saison", Season = null };
+        var tagged = new RaceResult { LeagueId = "pro", Date = DateTime.UtcNow.AddDays(-2), Track = "Mit Saison", Season = "2026" };
+        ctx.Db.RaceResults.AddRange(seasonless, tagged);
+        ctx.Db.SaveChanges();
+        ctx.Db.RaceFinishes.AddRange(
+            new RaceFinish { RaceResultId = seasonless.RowId, Driver = "Alpha", Position = 1 },
+            new RaceFinish { RaceResultId = tagged.RowId, Driver = "Alpha", Position = 2 });
+        ctx.Db.SaveChanges();
+
+        var service = new OverallConstructorsService(ctx.Db, NewCache(), F1Scoring());
+        var rows = await service.ComputeAsync();
+
+        var mercedes = Assert.Single(rows);
+        Assert.Equal(46, mercedes.Points); // 25 + 21
+        Assert.Equal(2, mercedes.Events);
+    }
+
+    [Fact]
+    public async Task InvalidateCache_recomputesAfterDataChange()
+    {
+        var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "pro" });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "pro", Driver = "Alpha", Team = "Mercedes" });
+        ctx.Db.SaveChanges();
+
+        var service = new OverallConstructorsService(ctx.Db, NewCache(), F1Scoring());
+        Assert.Empty(await service.ComputeAsync());
+
+        var race = new RaceResult { LeagueId = "pro", Date = DateTime.UtcNow, Track = "Test" };
+        ctx.Db.RaceResults.Add(race);
+        ctx.Db.SaveChanges();
+        ctx.Db.RaceFinishes.Add(new RaceFinish { RaceResultId = race.RowId, Driver = "Alpha", Position = 1 });
+        ctx.Db.SaveChanges();
+
+        Assert.Empty(await service.ComputeAsync()); // noch aus dem Cache
+
+        service.InvalidateCache();
+
+        var mercedes = Assert.Single(await service.ComputeAsync());
+        Assert.Equal(25, mercedes.Points);
+    }
+
     // ---- Helpers ----------------------------------------------------------------------
 
     private static void AddLeagueWithRace(

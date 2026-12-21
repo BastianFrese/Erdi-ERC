@@ -219,6 +219,7 @@ public class ProfileControllerTests
             => Task.FromResult<IReadOnlyList<League>>(Array.Empty<League>());
         public void InvalidateAchievementDefinitions() { }
         public void InvalidateLeagues() { }
+        public void InvalidateOverallConstructors() { }
     }
 
     private sealed class NoopMediaService : IMediaService

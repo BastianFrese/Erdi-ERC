@@ -96,5 +96,6 @@ namespace Erdi_ERC.Services
             _cache.Remove(LeaguesKey);
             _cache.Remove(LeaguesApplyKey);
         }
+        public void InvalidateOverallConstructors() => _cache.Remove(OverallConstructorsService.CacheKey);
     }
 }
