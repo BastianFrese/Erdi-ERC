@@ -62,7 +62,7 @@
             </select>
         </div>
         <div class="adm-filter-bar__field">
-            <label for="season">Season</label>
+            <label for="season">Saison</label>
             <input id="season" name="season" type="text" class="adm-form-input"
                    placeholder="z.B. 2026" value="@seasonFilter" maxlength="16" />
         </div>
@@ -91,6 +91,7 @@
                 <div class="adm-empty">
                     <i class="bi bi-inbox"></i>
                     <p>Keine Bewerbungen für diesen Filter.</p>
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="List">Filter zurücksetzen</a>
                 </div>
             }
             else
@@ -99,7 +100,7 @@
                     <thead>
                         <tr>
                             <th>Liga</th>
-                            <th>Season</th>
+                            <th>Saison</th>
                             <th>Discord</th>
                             <th>Rolle</th>
                             <th>Gamer-Tag</th>

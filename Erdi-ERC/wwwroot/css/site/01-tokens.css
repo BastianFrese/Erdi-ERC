@@ -42,7 +42,7 @@
 
     --ink: #F2F4F7;
     --ink-2: rgba(242, 244, 247, .68);
-    --ink-3: rgba(242, 244, 247, .38);
+    --ink-3: rgba(242, 244, 247, .55);
 
     /* --- Signalfarben: jede bedeutet genau eine Sache --- */
     --fast: #B24BF3;   /* schnellste Runde / schnellster Sektor */
@@ -102,7 +102,7 @@
 
     --ink: #0B0C0E;
     --ink-2: rgba(11, 12, 14, .72);
-    --ink-3: rgba(11, 12, 14, .42);
+    --ink-3: rgba(11, 12, 14, .60);
 
     --fast: #7A28B8;
     --best: #0A8F4B;

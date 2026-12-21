@@ -14,8 +14,8 @@
     </div>
     <div class="adm-panel__body">
         <p class="text-muted">
-            Wähle pro Fahrer die Ziel-Liga. Punkte, Siege und Ersatz-Statistik starten im Ziel bei 0;
-            Team, Nummer und Ersatz-Status wandern mit. Archivierte Ligen sind ausgeblendet.
+            Wähle pro Fahrer die Ziel-Liga. In der neuen Liga startet der Fahrer bei 0 Punkten.
+            Team, Startnummer und Ersatz-Status bleiben erhalten. Archivierte Ligen sind ausgeblendet.
         </p>
 
         @if (leagues.Count == 0)
@@ -59,7 +59,8 @@
                                             <span class="adm-badge">Ersatz@(!string.IsNullOrWhiteSpace(s.ReserveForDriver) ? $" für {s.ReserveForDriver}" : "")</span>
                                         }
                                     </div>
-                                    <form asp-controller="AdminLeague" asp-action="TransferStanding" method="post" class="transfer-row__form">
+                                    <form asp-controller="AdminLeague" asp-action="TransferStanding" method="post" class="transfer-row__form"
+                                          onsubmit="return confirm('@s.Driver in die gewählte Liga verschieben? Die Punkte dort beginnen bei 0.');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="rowId" value="@s.RowId" />
                                         <select name="targetLeagueId" class="form-select form-select-sm" required>

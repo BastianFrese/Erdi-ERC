@@ -1,0 +1,87 @@
+@{
+    ViewData["Title"] = "Saison-Übersicht";
+    ViewData["Kicker"] = "Bewerbungen";
+    ViewData["HeroTitle"] = "Saison-Übersicht";
+
+    var season = ViewBag.Season as string ?? "current";
+    var availableSeasons = ViewBag.AvailableSeasons as System.Collections.Generic.List<string>
+                           ?? new System.Collections.Generic.List<string>();
+    var rows = ViewBag.Rows as System.Collections.Generic.IReadOnlyList<Erdi_ERC.Services.SeasonSummaryRow>
+               ?? new System.Collections.Generic.List<Erdi_ERC.Services.SeasonSummaryRow>();
+}
+
+<div class="adm-dashboard">
+    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+        <a class="btn btn-ghost btn-sm" asp-action="List">
+            <i class="bi bi-arrow-left"></i> Zurück zu den Bewerbungen
+        </a>
+    </div>
+
+    <div class="adm-panel">
+        <div class="adm-panel__head">
+            <span class="adm-panel__head-title">
+                <i class="bi bi-calendar-event me-2"></i>Saison-Übersicht
+            </span>
+        </div>
+        <div class="adm-panel__body">
+            <form method="get" asp-action="Seasons" class="d-flex align-items-end gap-2 flex-wrap">
+                <div>
+                    <label class="form-label small" for="season">Saison</label>
+                    <input id="season" name="season" type="text" class="adm-form-input" list="season-options"
+                           value="@season" placeholder="z. B. 2027" maxlength="16" />
+                    <datalist id="season-options">
+                        @foreach (var s in availableSeasons)
+                        {
+                            <option value="@s"></option>
+                        }
+                    </datalist>
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="bi bi-funnel-fill me-1"></i>Anzeigen
+                </button>
+            </form>
+
+            @if (rows.Count == 0)
+            {
+                <div class="adm-empty mt-3">
+                    <i class="bi bi-inbox"></i>
+                    <p class="mb-0">Für diese Saison gibt es keine Bewerbungen.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive mt-3">
+                    <table class="adm-table">
+                        <thead>
+                            <tr>
+                                <th>Liga</th>
+                                <th class="text-center">Offen</th>
+                                <th class="text-center">Angenommen</th>
+                                <th class="text-center">Abgelehnt</th>
+                                <th class="text-center">Warteliste</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in rows)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@row.LeagueName</td>
+                                    <td class="text-center">@row.PendingCount</td>
+                                    <td class="text-center">@row.AcceptedCount</td>
+                                    <td class="text-center">@row.RejectedCount</td>
+                                    <td class="text-center">@row.WaitlistCount</td>
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="LeagueSeasons" asp-route-leagueId="@row.LeagueId">
+                                            Saison verwalten
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>

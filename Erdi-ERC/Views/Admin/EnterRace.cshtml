@@ -6,7 +6,7 @@
     ViewData["Title"] = $"Rennen eintragen - {Model.Name}";
     ViewData["Kicker"] = "Rennen";
     ViewData["HeroTitle"] = Model.Name;
-    ViewData["HeroSubtitle"] = "Erfasse ein neues Renn-Ergebnis inklusive Zeiten, Reserve-Zuordnungen und DNF-Markierungen in einem Durchgang.";
+    ViewData["HeroSubtitle"] = "Trag ein, wer ins Ziel kam. Datum, Strecke und Positionen sind Pflicht — alles andere ist freiwillig.";
     int[] pointsMap = { 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0 };
     var drivers = Model.Standings.Select(s => s.Driver).OrderBy(d => d).ToList();
     var reserveToMain = Model.Standings
@@ -111,6 +111,12 @@
 
 <div class="adm-dashboard">
 
+    <div>
+        <a class="btn btn-outline-secondary btn-sm" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id">
+            ← Zurück zur Liga
+        </a>
+    </div>
+
     @if (TempData["RaceError"] is string raceError)
     {
         <div class="adm-alert" style="border-color:rgba(255,107,107,.3);background:rgba(255,107,107,.08);color:#ffc0c0;">
@@ -172,7 +178,7 @@
                     <div class="adm-panel__body">
                         <p class="text-muted small mb-3">Platz 1 ist der Sieger. Trage nur Fahrer ein, die ins Ziel gekommen sind. Für alle anderen nimmst du unten „Nicht ins Ziel".</p>
 
-                <details class="border rounded p-3 mb-4">
+                <details class="border rounded p-3 mb-4" open="@(guestDrivers.Count > 0 ? "open" : null)">
                     <summary class="fw-semibold"><i class="bi bi-person-plus me-1"></i>Gastfahrer aus einer anderen Liga aufnehmen (optional)</summary>
                     <div class="pt-3">
                     <label class="form-label small mb-1" for="guestDriverInput">Name des Gastfahrers</label>
@@ -353,12 +359,12 @@
                     </div>
 
                     <div class="col-lg-4">
-                        <div class="border rounded p-3 mb-3">
-                            <h5 class="mb-2">⚠️ Strafen-System</h5>
-                            <p class="text-muted small mb-0">
-                                Strafe in <strong>Sekunden</strong> ins Straf-Feld tippen: <strong>positive Zahl</strong> addiert Zeit, eine <strong>negative Zahl</strong> (Minus-Strafe) zieht Zeit ab. Die Strafe wird <strong>sofort</strong> auf die Gesamt-Rennzeit angerechnet und genau dort in das <strong>Gesamtzeit</strong>-Feld geschrieben — das Straf-Feld leert sich danach. Die Gesamtzeit kann dabei nie unter 1&nbsp;ms sinken.
+                        <details class="border rounded p-3 mb-3">
+                            <summary class="fw-semibold">Strafen (optional)</summary>
+                            <p class="text-muted small mb-0 mt-2">
+                                Sekunden ins Straf-Feld eintragen und das Feld verlassen: positive Zahl addiert Zeit, negative zieht ab.
                             </p>
-                        </div>
+                        </details>
                         <div class="border rounded p-3">
                             <h5 class="mb-2">Nicht ins Ziel (DNF)</h5>
                             <p class="text-muted small mb-3">Kreuze nur Fahrer an, die das Rennen nicht beendet haben.</p>
@@ -1290,16 +1296,20 @@
                     const ms = parseTimeToMs(timeInput.value);
                     timeInput.dataset.baseMs = ms == null ? '' : String(ms);
                 });
-                penaltyInput.addEventListener('input', () => {
+                // Erst beim Verlassen des Feldes anwenden — sonst würde schon die erste
+                // Ziffer (z. B. die „1" von „10") als Strafe verbucht und das Feld geleert.
+                penaltyInput.addEventListener('change', () => {
                     const base = Number(timeInput.dataset.baseMs);
                     const penalty = parsePenaltySecs(penaltyInput.value);
                     // Nur anwenden, wenn eine echte Basis-Zeit existiert ("+1 Runde" etc.
                     // wird bewusst NICHT mit Strafe verrechnet) und tatsächlich eine Strafe
                     // eingegeben wurde. Gesamtzeit nie negativ → Klemme auf 1 ms wie server.
                     if (Number.isFinite(base) && base > 0 && penalty !== 0) {
-                        timeInput.value = formatRaceMs(Math.max(1, base + penalty * 1000));
+                        const corrected = Math.max(1, base + penalty * 1000);
+                        timeInput.value = formatRaceMs(corrected);
+                        timeInput.dataset.baseMs = String(corrected);
+                        penaltyInput.value = '';
                     }
-                    penaltyInput.value = '';
                 });
             }
 

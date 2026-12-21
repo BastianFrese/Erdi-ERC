@@ -3,7 +3,7 @@
     ViewData["Title"] = $"Teams – {Model.Name}";
     ViewData["Kicker"] = "Liga";
     ViewData["HeroTitle"] = $"Teams – {Model.Name}";
-    ViewData["HeroSubtitle"] = "So einfach geht's: 1. Teamnamen ausdenken. 2. Zwei Fahrer auswählen. 3. Speichern.";
+    ViewData["HeroSubtitle"] = "Jedes Team besteht aus zwei Fahrern. Name ausdenken, Fahrer auswählen, speichern.";
 
     var mainDrivers = Model.Standings
         .Where(s => !s.IsReserveDriver && !string.IsNullOrWhiteSpace(s.Driver))
@@ -29,9 +29,12 @@
     var freeDrivers = DriverOptionsFor(null);
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
     <a class="btn btn-outline-secondary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id">
         ← Zurück zur Liga
+    </a>
+    <a class="btn btn-outline-primary" asp-controller="AdminLeague" asp-action="EnterRace" asp-route-leagueId="@Model.Id">
+        Weiter: Rennen eintragen →
     </a>
 </div>
 
@@ -62,7 +65,7 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="newTeamDriver1">Fahrer 1</label>
-                    <select class="form-select" id="newTeamDriver1" name="driver1">
+                    <select class="form-select" id="newTeamDriver1" name="driver1" required>
                         <option value="">— bitte wählen —</option>
                         @foreach (var d in freeDrivers)
                         {
@@ -72,7 +75,7 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="newTeamDriver2">Fahrer 2</label>
-                    <select class="form-select" id="newTeamDriver2" name="driver2">
+                    <select class="form-select" id="newTeamDriver2" name="driver2" required>
                         <option value="">— bitte wählen —</option>
                         @foreach (var d in freeDrivers)
                         {
@@ -81,7 +84,7 @@
                     </select>
                 </div>
                 <div class="col-md-2">
-                    <button class="btn btn-success w-100" type="submit">Anlegen</button>
+                    <button class="btn btn-success w-100" type="submit">Team anlegen</button>
                 </div>
             </form>
         }
@@ -107,7 +110,7 @@ else
         <div class="adm-panel mb-3">
             <div class="adm-panel__body py-3 d-flex align-items-center gap-3 flex-wrap">
                 <div class="flex-grow-1">
-                    <div class="fw-semibold"><i class="bi bi-people-fill me-2"></i>Team: @team.Name</div>
+                    <div class="fw-semibold"><i class="bi bi-people-fill me-2"></i>@team.Name</div>
                     <div class="small text-muted">@(members.Count > 0 ? string.Join(" · ", members) : "noch keine Fahrer")</div>
                 </div>
                 <details class="w-100">

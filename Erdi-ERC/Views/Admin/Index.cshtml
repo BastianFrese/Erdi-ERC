@@ -1,8 +1,8 @@
 @model List<Erdi_ERC.Models.League>
 @{
-    ViewData["Title"] = "Admin Dashboard";
-    ViewData["Kicker"] = "Control Center";
-    ViewData["HeroTitle"] = "Admin Dashboard";
+    ViewData["Title"] = "Admin-Dashboard";
+    ViewData["Kicker"] = "Verwaltung";
+    ViewData["HeroTitle"] = "Admin-Dashboard";
     var recentEaNameChanges = (ViewBag.RecentEaNameChanges as List<Erdi_ERC.Models.AdminAuditLog>) ?? new();
     var nextStream = ViewBag.NextStream as Erdi_ERC.Models.StreamSchedule;
 }
@@ -13,7 +13,7 @@
        KPI ROW
     ══════════════════════════════════════════════════════════════════ *@
     <section class="adm-kpi-grid">
-        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminRaceCalendar" asp-action="Index" style="--kpi-color:#e8a93d;">
+        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminRaceCalendar" asp-action="Index" style="--kpi-color:var(--sig-amber);">
             <div class="adm-kpi-card__icon"><i class="bi bi-flag-fill"></i></div>
             <div class="adm-kpi-card__body">
                 <div class="adm-kpi-card__value">@ViewBag.TotalRaces</div>
@@ -21,7 +21,7 @@
             </div>
             <i class="bi bi-arrow-right adm-kpi-card__arrow"></i>
         </a>
-        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminAchievements" asp-action="Index" style="--kpi-color:#9d6ec4;">
+        <a class="adm-kpi-card text-decoration-none" asp-controller="Admin" asp-action="Index" asp-fragment="ligen" style="--kpi-color:var(--sig-magenta);">
             <div class="adm-kpi-card__icon"><i class="bi bi-people-fill"></i></div>
             <div class="adm-kpi-card__body">
                 <div class="adm-kpi-card__value">@ViewBag.TotalDrivers</div>
@@ -29,7 +29,7 @@
             </div>
             <i class="bi bi-arrow-right adm-kpi-card__arrow"></i>
         </a>
-        <a class="adm-kpi-card text-decoration-none" asp-action="AuditLogs" style="--kpi-color:#58b7c9;">
+        <a class="adm-kpi-card text-decoration-none" asp-action="AuditLogs" style="--kpi-color:var(--sig-cyan);">
             <div class="adm-kpi-card__icon"><i class="bi bi-clock-history"></i></div>
             <div class="adm-kpi-card__body">
                 <div class="adm-kpi-card__value">@ViewBag.AuditCount24h</div>
@@ -37,7 +37,7 @@
             </div>
             <i class="bi bi-arrow-right adm-kpi-card__arrow"></i>
         </a>
-        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminDriverOfDay" asp-action="Index" style="--kpi-color:#e10600;">
+        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminDriverOfDay" asp-action="Index" style="--kpi-color:var(--sig-red);">
             <div class="adm-kpi-card__icon"><i class="bi bi-mic-fill"></i></div>
             <div class="adm-kpi-card__body">
                 <div class="adm-kpi-card__value">@(ViewBag.DotdOpen == true ? "LIVE" : "—")</div>
@@ -45,7 +45,7 @@
             </div>
             <i class="bi bi-arrow-right adm-kpi-card__arrow"></i>
         </a>
-        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminCommunity" asp-action="SeasonAwards" style="--kpi-color:#c78cff;">
+        <a class="adm-kpi-card text-decoration-none" asp-controller="AdminCommunity" asp-action="SeasonAwards" style="--kpi-color:var(--sig-green);">
             <div class="adm-kpi-card__icon"><i class="bi bi-trophy"></i></div>
             <div class="adm-kpi-card__body">
                 <div class="adm-kpi-card__value">@ViewBag.AwardVoters</div>
@@ -61,7 +61,7 @@
     <div class="adm-content-grid">
 
         @* ── LEFT: Ligen ──────────────────────────────────────────── *@
-        <div class="adm-panel">
+        <div class="adm-panel" id="ligen">
             <div class="adm-panel__head">
                 <span class="adm-panel__head-title">
                     <i class="bi bi-trophy-fill me-2" style="color:var(--sig-amber);"></i>Ligen
@@ -70,15 +70,18 @@
             </div>
 
             <div class="adm-panel__body">
-                <form asp-controller="AdminLeagueManagement" asp-action="CreateLeague" method="post" class="adm-league-form" id="adm-create-league">
-                    @Html.AntiForgeryToken()
-                    <input class="form-control form-control-sm" name="name" id="adm-league-name" placeholder="Name (z.B. ERC Pro)" required autocomplete="off" />
-                    <input class="form-control form-control-sm" name="id" id="adm-league-id" placeholder="ID (automatisch aus Name)" autocomplete="off" title="Optional — wird sonst automatisch aus dem Namen erzeugt" />
-                    <input class="form-control form-control-sm" name="description" placeholder="Beschreibung (optional)" />
-                    <button class="btn btn-sm btn-primary adm-league-form__submit" type="submit">
-                        <i class="bi bi-plus-lg me-1"></i>Anlegen
-                    </button>
-                </form>
+                <details class="mb-3">
+                    <summary class="fw-semibold small">Neue Liga anlegen</summary>
+                    <form asp-controller="AdminLeagueManagement" asp-action="CreateLeague" method="post" class="adm-league-form mt-2" id="adm-create-league">
+                        @Html.AntiForgeryToken()
+                        <input class="form-control form-control-sm" name="name" id="adm-league-name" placeholder="Name der Liga (z. B. ERC Pro)" aria-label="Name der Liga" required autocomplete="off" />
+                        <input class="form-control form-control-sm" name="id" id="adm-league-id" placeholder="ID (automatisch aus Name)" aria-label="Liga-ID (optional)" autocomplete="off" title="Optional — wird sonst automatisch aus dem Namen erzeugt" />
+                        <input class="form-control form-control-sm" name="description" placeholder="Beschreibung (optional)" aria-label="Beschreibung (optional)" />
+                        <button class="btn btn-sm btn-primary adm-league-form__submit" type="submit">
+                            <i class="bi bi-plus-lg me-1"></i>Liga anlegen
+                        </button>
+                    </form>
+                </details>
 
                 @if (Model.Count == 0)
                 {
@@ -115,7 +118,7 @@
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@league.Id" />
                                         <input type="hidden" name="direction" value="up" />
-                                        <button class="btn btn-xs btn-outline-secondary" type="submit" title="Nach oben"@(league == Model.First() ? " disabled" : "")>
+                                        <button class="btn btn-xs btn-outline-secondary" type="submit" title="Nach oben" aria-label="@league.Name nach oben verschieben"@(league == Model.First() ? " disabled" : "")>
                                             <i class="bi bi-arrow-up"></i>
                                         </button>
                                     </form>
@@ -123,18 +126,18 @@
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@league.Id" />
                                         <input type="hidden" name="direction" value="down" />
-                                        <button class="btn btn-xs btn-outline-secondary" type="submit" title="Nach unten"@(league == Model.Last() ? " disabled" : "")>
+                                        <button class="btn btn-xs btn-outline-secondary" type="submit" title="Nach unten" aria-label="@league.Name nach unten verschieben"@(league == Model.Last() ? " disabled" : "")>
                                             <i class="bi bi-arrow-down"></i>
                                         </button>
                                     </form>
-                                    <a class="btn btn-xs btn-outline-secondary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@league.Id" title="Bearbeiten">
+                                    <a class="btn btn-xs btn-outline-secondary" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@league.Id" title="Bearbeiten" aria-label="@league.Name bearbeiten">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
                                     <form asp-controller="AdminLeagueManagement" asp-action="DeleteLeague" method="post" class="d-inline"
                                           onsubmit="return confirm('Liga &quot;@league.Name&quot; wirklich löschen?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@league.Id" />
-                                        <button class="btn btn-xs btn-outline-danger" type="submit" title="Löschen">
+                                        <button class="btn btn-xs btn-outline-danger" type="submit" title="Löschen" aria-label="@league.Name löschen">
                                             <i class="bi bi-trash3"></i>
                                         </button>
                                     </form>
@@ -194,7 +197,7 @@
             <div class="adm-panel">
                 <div class="adm-panel__head">
                     <span class="adm-panel__head-title">
-                        <i class="bi bi-person-badge me-2" style="color:#9d6ec4;"></i>EA-Namen Änderungen
+                        <i class="bi bi-person-badge me-2" style="color:var(--sig-magenta);"></i>EA-Namen Änderungen
                     </span>
                     <a class="adm-panel__head-action" asp-action="AuditLogs">
                         Alle <i class="bi bi-arrow-right ms-1"></i>
@@ -232,12 +235,13 @@
     @* ══════════════════════════════════════════════════════════════════
        SYSTEM ACTIONS
     ══════════════════════════════════════════════════════════════════ *@
-    <div class="adm-panel">
-        <div class="adm-panel__head">
+    <details class="adm-panel">
+        <summary class="adm-panel__head" style="cursor:pointer;list-style:none;">
             <span class="adm-panel__head-title">
-                <i class="bi bi-gear-fill me-2" style="color:var(--ink-3);"></i>System
+                <i class="bi bi-gear-fill me-2" style="color:var(--ink-3);"></i>Wartung &amp; System
             </span>
-        </div>
+            <span class="adm-panel__head-action">Aufklappen</span>
+        </summary>
         <div class="adm-panel__body">
             <div class="adm-system-actions">
 
@@ -256,8 +260,8 @@
                     <div class="adm-system-action-group__label">Ewige Liste importieren</div>
                     <form asp-action="UploadEwigeListe" method="post" enctype="multipart/form-data" class="d-flex gap-2 align-items-center flex-wrap">
                         @Html.AntiForgeryToken()
-                        <input class="form-control form-control-sm" type="file" name="workbook" accept=".xlsx" required style="max-width:260px" />
-                        <button class="btn btn-sm btn-danger" type="submit">
+                        <input class="form-control form-control-sm" type="file" name="workbook" accept=".xlsx" required aria-label="Ewige-Liste-Datei (.xlsx)" style="max-width:260px" />
+                        <button class="btn btn-sm btn-outline-primary" type="submit">
                             <i class="bi bi-upload me-1"></i>Hochladen
                         </button>
                     </form>
@@ -266,7 +270,7 @@
                 <div class="adm-system-action-group">
                     <div class="adm-system-action-group__label">Protokoll</div>
                     <a class="btn btn-sm btn-outline-secondary" asp-action="AuditLogs">
-                        <i class="bi bi-journal-text me-1"></i>Audit Logs
+                        <i class="bi bi-journal-text me-1"></i>Audit-Protokoll
                     </a>
                 </div>
 
@@ -355,7 +359,7 @@
 
             </div>
         </div>
-    </div>
+    </details>
 
 </div>
 

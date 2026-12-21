@@ -50,7 +50,7 @@ U+2212, U+2215, U+FEFF, U+FFFD;
 --rule-strong: rgba(255, 255, 255, .22);
 --ink: #F2F4F7;
 --ink-2: rgba(242, 244, 247, .68);
---ink-3: rgba(242, 244, 247, .38);
+--ink-3: rgba(242, 244, 247, .55);
 /* --- Signalfarben: jede bedeutet genau eine Sache --- */
 --fast: #B24BF3;   /* schnellste Runde / schnellster Sektor */
 --best: #00D26A;   /* persoenliche Bestzeit, DRS offen      */
@@ -100,7 +100,7 @@ Schrift auf der Teamfarbe messbar lesbar bleibt (siehe dort). */
 --rule-strong: rgba(11, 12, 14, .28);
 --ink: #0B0C0E;
 --ink-2: rgba(11, 12, 14, .72);
---ink-3: rgba(11, 12, 14, .42);
+--ink-3: rgba(11, 12, 14, .60);
 --fast: #7A28B8;
 --best: #0A8F4B;
 --slow: #B07A00;
@@ -2931,13 +2931,7 @@ scrollbar-width:thin; scrollbar-color:var(--stroke-2) transparent;
 .adm-sidebar__nav::-webkit-scrollbar { width:3px; }
 .adm-sidebar__nav::-webkit-scrollbar-thumb { background:var(--stroke-2); border-radius:999px; }
 .adm-nav-group { margin-bottom:.15rem; }
-.adm-nav-group__label {
-font-family:var(--ff-tech);
-font-size:.58rem; font-weight:700; letter-spacing:.24em; text-transform:uppercase;
-color:var(--ink-3);
-padding:.7rem .9rem .2rem;
-display:block;
-}
+.adm-nav-group__label { font-size:.68rem; letter-spacing:.16em; color:var(--ink-2); }
 .adm-nav-link {
 display:flex; align-items:center; gap:.6rem;
 padding:.42rem .9rem;
@@ -3214,7 +3208,7 @@ display:inline-block; width:fit-content;
 }
 .adm-league-table__name { font-weight:600; }
 .adm-league-table__desc { color:var(--ink-3); font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.adm-league-table__actions { display:flex !important; flex-direction:row !important; gap:.4rem; justify-content:flex-end; }
+.adm-league-table__actions { display:flex !important; flex-direction:row !important; flex-wrap:wrap; gap:.4rem; justify-content:flex-end; }
 .btn-xs { padding:.2rem .5rem; font-size:.75rem; line-height:1.4; border-radius:.3rem; }
 @media (max-width:700px) {
 .adm-league-table__header,
@@ -3225,10 +3219,10 @@ display:inline-block; width:fit-content;
 /* Empty state (inline) */
 .adm-empty {
 display:flex; flex-direction:column; align-items:center; justify-content:center;
-gap:.5rem; padding:1.5rem 1rem;
+gap:.35rem; padding:.85rem 1rem;
 color:var(--ink-3); font-size:.88rem; text-align:center;
 }
-.adm-empty__icon { font-size:1.6rem; opacity:.4; }
+.adm-empty__icon { font-size:1.25rem; opacity:.4; }
 /* Stream card */
 .adm-stream-card { display:flex; flex-direction:column; gap:.5rem; }
 .adm-stream-card__title { font-weight:700; font-size:1rem; color:var(--ink); }
@@ -3550,6 +3544,10 @@ letter-spacing: 0;
 .league-driver-row > details[open] > summary { background: rgba(128, 128, 128, .12); }
 .adm-panel summary.btn { list-style: none; }
 .adm-panel summary.btn::-webkit-details-marker { display: none; }
+/* Admin: Details-Summary als Karte ohne Standard-Dreieck */
+details.adm-panel > summary { list-style: none; }
+details.adm-panel > summary::-webkit-details-marker { display: none; }
+.league-driver-row > details > summary { flex-wrap: wrap; }
 /* =====================================================================
 07 · UTILITIES
 ===================================================================== */

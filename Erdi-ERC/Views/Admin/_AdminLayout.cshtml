@@ -45,11 +45,18 @@
     bool canSysSetups     = HasAnyPerm(AdminPermissions.SystemSetups,     AdminPermissions.System);
     bool canSysAudit      = HasAnyPerm(AdminPermissions.SystemAuditLogs,  AdminPermissions.System);
     bool canSysWebhooks   = HasAnyPerm(AdminPermissions.SystemWebhooks,   AdminPermissions.System);
-    bool canSysAboutMe    = isSuperAdmin;
+    bool canSysAboutMe    = HasAnyPerm(AdminPermissions.SystemAboutMe, AdminPermissions.System);
     bool canSysAdmins     = isSuperAdmin;
     bool canSysRegelwerk  = HasAnyPerm(AdminPermissions.SystemRegelwerk,  AdminPermissions.System);
     bool canSysTroll      = HasAnyPerm(AdminPermissions.SystemTroll,      AdminPermissions.System);
     bool canSystem        = canSysMusic || canSysSetups || canSysAudit || canSysAdmins || canSysWebhooks || canSysAboutMe || canSysRegelwerk || canSysTroll;
+
+    // Ein einziger Dashboard-Eintrag deckt auch die Liga-Verwaltung mit ab (vorher gab es
+    // „Dashboard“ und „Liga verwalten“ doppelt auf dieselbe Route, ohne Aktiv-Zustand auf Teams).
+    var dashboardActive = (_ctrl == "Admin" && _action == "Index")
+        || _ctrl == "AdminLeagueManagement"
+        || (_ctrl == "AdminLeague" && (_action == "Teams" || _action == "EnterRace" || _action == "EditRace"));
+    var dashboardNavClass = dashboardActive ? "adm-nav-link is-active" : "adm-nav-link";
 }
 <!DOCTYPE html>
 <html lang="de" data-bs-theme="dark">
@@ -95,8 +102,8 @@
         <nav class="adm-sidebar__nav" aria-label="Admin Navigation">
 
             <div class="adm-nav-group">
-                <a class="@Nav("Admin","Index")" asp-controller="Admin" asp-action="Index">
-                    <i class="bi bi-grid-fill"></i> Dashboard
+                <a class="@dashboardNavClass" asp-controller="Admin" asp-action="Index">
+                    <i class="bi bi-grid-fill"></i> Dashboard &amp; Ligen
                 </a>
             </div>
 
@@ -104,16 +111,6 @@
             {
                 <div class="adm-nav-group">
                     <span class="adm-nav-group__label">Liga</span>
-                    @{
-                        // "Liga verwalten" zeigt auf Admin/Index — aber nur aktiv markieren
-                        // wenn wir auf einer Edit-/Liga-Unterseite sind, nicht auf dem Dashboard.
-                        var ligaNavClass = ((_ctrl == "AdminLeagueManagement" && _action == "EditLeague") || (_ctrl == "AdminLeague" && _action == "EnterRace"))
-                            ? "adm-nav-link is-active"
-                            : "adm-nav-link";
-                    }
-                    <a class="@ligaNavClass" asp-controller="Admin" asp-action="Index">
-                        <i class="bi bi-trophy-fill"></i> Liga verwalten
-                    </a>
                     @if (canLeagueStandings)
                     {
                         <a class="@Nav("AdminLeague","Transfers")" asp-controller="AdminLeague" asp-action="Transfers">
@@ -142,7 +139,7 @@
                     @if (canComHub)
                     {
                         <a class="@Nav("AdminCommunity","Hub")" asp-controller="AdminCommunity" asp-action="Hub">
-                            <i class="bi bi-people-fill"></i> Community Hub
+                            <i class="bi bi-people-fill"></i> Community-Übersicht
                         </a>
                     }
                     @if (canComEvents)
@@ -154,7 +151,7 @@
                     @if (canComStreams)
                     {
                         <a class="@Nav("AdminCommunity","StreamSchedules")" asp-controller="AdminCommunity" asp-action="StreamSchedules">
-                            <i class="bi bi-broadcast-pin"></i> Streams
+                            <i class="bi bi-broadcast-pin"></i> Streampläne
                         </a>
                     }
                     @if (canComStewarding)
@@ -166,13 +163,13 @@
                     @if (canComGiveaways)
                     {
                         <a class="@Nav("AdminCommunity","Giveaways")" asp-controller="AdminCommunity" asp-action="Giveaways">
-                            <i class="bi bi-gift-fill"></i> Giveaways
+                            <i class="bi bi-gift-fill"></i> Verlosungen
                         </a>
                     }
                     @if (canComAwards)
                     {
                         <a class="@Nav("AdminCommunity","SeasonAwards")" asp-controller="AdminCommunity" asp-action="SeasonAwards">
-                            <i class="bi bi-trophy"></i> Season Awards
+                            <i class="bi bi-trophy"></i> Saison-Awards
                         </a>
                     }
                     @if (canComHub)
@@ -191,13 +188,13 @@
                     @if (canDrvAchievements)
                     {
                         <a class="@Nav("AdminAchievements","Index")" asp-controller="AdminAchievements" asp-action="Index">
-                            <i class="bi bi-trophy"></i> Achievements
+                            <i class="bi bi-trophy"></i> Erfolge
                         </a>
                     }
                     @if (canDrvDefinitions)
                     {
                         <a class="@Nav("AdminAchievements","Definitions")" asp-controller="AdminAchievements" asp-action="Definitions">
-                            <i class="bi bi-list-check"></i> Definitionen
+                            <i class="bi bi-list-check"></i> Erfolgs-Definitionen
                         </a>
                     }
                     @if (canDrvCards)
@@ -216,7 +213,7 @@
                     @if (canAppView)
                     {
                         <a class="@Nav("AdminApplications","List")" asp-controller="AdminApplications" asp-action="List">
-                            <i class="bi bi-list-ul"></i> Liste
+                            <i class="bi bi-list-ul"></i> Alle Bewerbungen
                         </a>
                     }
                     @if (canAppManage)
@@ -244,7 +241,7 @@
                     @if (canSysAudit)
                     {
                         <a class="@Nav("Admin","AuditLogs")" asp-controller="Admin" asp-action="AuditLogs">
-                            <i class="bi bi-clock-history"></i> Audit Logs
+                            <i class="bi bi-clock-history"></i> Audit-Protokoll
                         </a>
                     }
                     @if (canSysMusic)
@@ -256,7 +253,7 @@
                     @if (canSysSetups)
                     {
                         <a class="@Nav("AdminSetups","TrackSetups")" asp-controller="AdminSetups" asp-action="TrackSetups">
-                            <i class="bi bi-sliders2"></i> Track Setups
+                            <i class="bi bi-sliders2"></i> Strecken-Setups
                         </a>
                     }
                     @if (canSysWebhooks)
@@ -303,7 +300,7 @@
     <div class="adm-main">
 
         <header class="adm-topbar">
-            <button class="adm-topbar__toggle" id="admToggle" type="button" aria-label="Navigation öffnen">
+            <button class="adm-topbar__toggle" id="admToggle" type="button" aria-label="Navigation öffnen" aria-controls="admSidebar" aria-expanded="false">
                 <i class="bi bi-list"></i>
             </button>
 
@@ -312,7 +309,7 @@
                 <span class="adm-topbar__kicker">@_kicker</span>
                 <span class="adm-topbar__sep">/</span>
             }
-            <span class="adm-topbar__title">@_title</span>
+            <h1 class="adm-topbar__title" style="margin:0;font-size:inherit;font-weight:inherit;line-height:inherit;">@_title</h1>
 
             <span class="adm-topbar__spacer"></span>
 
@@ -335,11 +332,11 @@
 
             @if (!string.IsNullOrWhiteSpace(_adminMsg))
             {
-                <div class="adm-alert"><i class="bi bi-info-circle-fill"></i> @_adminMsg</div>
+                <div class="adm-alert" role="status"><i class="bi bi-info-circle-fill"></i> @_adminMsg</div>
             }
             @if (!string.IsNullOrWhiteSpace(_profileMsg))
             {
-                <div class="adm-alert"><i class="bi bi-info-circle-fill"></i> @_profileMsg</div>
+                <div class="adm-alert" role="status"><i class="bi bi-info-circle-fill"></i> @_profileMsg</div>
             }
 
             @RenderBody()
@@ -369,11 +366,20 @@
         var overlay = document.getElementById('admOverlay');
         var toggle  = document.getElementById('admToggle');
         if (!sidebar || !toggle) return;
-        function open()  { sidebar.classList.add('is-open');    overlay.classList.add('is-visible'); }
-        function close() { sidebar.classList.remove('is-open'); overlay.classList.remove('is-visible'); }
+        var mq = window.matchMedia('(max-width: 991.98px)');
+        function syncState() {
+            var isOpen = sidebar.classList.contains('is-open');
+            toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            // Auf kleinen Schirmen bleibt die eingeklappte Sidebar nicht im Tab-Reihenfolge.
+            sidebar.inert = mq.matches && !isOpen;
+        }
+        function open()  { sidebar.classList.add('is-open');    overlay.classList.add('is-visible'); syncState(); toggle.focus(); }
+        function close() { sidebar.classList.remove('is-open'); overlay.classList.remove('is-visible'); syncState(); }
         toggle.addEventListener('click', function () { sidebar.classList.contains('is-open') ? close() : open(); });
         overlay.addEventListener('click', close);
-        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sidebar.classList.contains('is-open')) { close(); toggle.focus(); } });
+        mq.addEventListener('change', syncState);
+        syncState();
     })();
 </script>
 @await RenderSectionAsync("Scripts", required: false)
