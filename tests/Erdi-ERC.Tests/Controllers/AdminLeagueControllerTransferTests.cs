@@ -263,6 +263,69 @@ public class AdminLeagueControllerTransferTests
         Assert.Contains("nicht gefunden", msg!);
     }
 
+    [Fact]
+    public async Task TransferStanding_targetAtCapacity_rejectsMainDriver()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.Leagues.Add(new League { Id = "l2", Name = "Liga 2", Capacity = 2 });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "l2", Position = 1, Driver = "A" });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "l2", Position = 2, Driver = "B" });
+        var row = new DriverStanding { LeagueId = "l1", Position = 1, Driver = "Max", Team = "Ferrari" };
+        ctx.Db.DriverStandings.Add(row);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        var result = await ctrl.TransferStanding(row.RowId, "l2");
+
+        Assert.IsType<RedirectToActionResult>(result);
+        var msg = ctrl.TempData["AdminMessage"] as string;
+        Assert.NotNull(msg);
+        Assert.Contains("voll", msg!);
+        using var verify = ctx.NewContext();
+        Assert.True(await verify.DriverStandings.AnyAsync(s => s.LeagueId == "l1" && s.Driver == "Max"));
+        Assert.Equal(2, await verify.DriverStandings.CountAsync(s => s.LeagueId == "l2"));
+    }
+
+    [Fact]
+    public async Task TransferStanding_targetAtCapacity_allowsReserveDriver()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.Leagues.Add(new League { Id = "l2", Name = "Liga 2", Capacity = 1 });
+        ctx.Db.DriverStandings.Add(new DriverStanding { LeagueId = "l2", Position = 1, Driver = "A" });
+        var row = new DriverStanding { LeagueId = "l1", Position = 1, Driver = "Ersatz", IsReserveDriver = true };
+        ctx.Db.DriverStandings.Add(row);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        await ctrl.TransferStanding(row.RowId, "l2");
+
+        using var verify = ctx.NewContext();
+        Assert.True(await verify.DriverStandings.AnyAsync(s => s.LeagueId == "l2" && s.Driver == "Ersatz" && s.IsReserveDriver));
+        Assert.False(await verify.DriverStandings.AnyAsync(s => s.LeagueId == "l1"));
+    }
+
+    [Fact]
+    public async Task TransferStanding_legacyToTeamLeague_clearsTeamText()
+    {
+        using var ctx = new SqliteTestContext();
+        ctx.Db.Leagues.Add(new League { Id = "l1", Name = "Liga 1" });
+        ctx.Db.Leagues.Add(new League { Id = "l2", Name = "Liga 2" });
+        ctx.Db.Teams.Add(new Team { LeagueId = "l2", Name = "Ziel-Team" });
+        var row = new DriverStanding { LeagueId = "l1", Position = 1, Driver = "Max", Team = "Ferrari" };
+        ctx.Db.DriverStandings.Add(row);
+        ctx.Db.SaveChanges();
+
+        var ctrl = BuildController(ctx);
+        await ctrl.TransferStanding(row.RowId, "l2");
+
+        using var verify = ctx.NewContext();
+        var moved = await verify.DriverStandings.SingleAsync(s => s.LeagueId == "l2" && s.Driver == "Max");
+        Assert.Equal(string.Empty, moved.Team);
+        Assert.Null(moved.TeamId);
+    }
+
     // ── Übersichtsseite ─────────────────────────────────────────────────────────
 
     [Fact]

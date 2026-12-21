@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erdi_ERC.Data;
 using Erdi_ERC.Helpers;
 using Erdi_ERC.Models;
@@ -374,9 +375,48 @@ namespace Erdi_ERC.Controllers
                     .Where(x => x.LeagueId == oldId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
 
-                await _db.RaceUndoEntries
+                await _db.Applications
+                    .Where(x => x.TargetLeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.TargetLeagueId, newId));
+
+                await _db.WaitlistEntries
                     .Where(x => x.LeagueId == oldId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                await _db.SeasonAwardNominations
+                    .Where(x => x.LeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                await _db.DotdVotes
+                    .Where(x => x.LeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                await _db.Teams
+                    .Where(x => x.LeagueId == oldId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeagueId, newId));
+
+                // RaceUndo-Entries: PayloadJson trägt die alte Liga-ID im Rennen-Snapshot mit —
+                // mit umschreiben, sonst würde das Wiederherstellen in die alte ID schreiben.
+                var undoEntries = await _db.RaceUndoEntries.AsTracking()
+                    .Where(x => x.LeagueId == oldId)
+                    .ToListAsync();
+                foreach (var undo in undoEntries)
+                {
+                    undo.LeagueId = newId;
+                    try
+                    {
+                        var payload = JsonSerializer.Deserialize<RaceUndoPayload>(undo.PayloadJson);
+                        if (payload?.Race is not null)
+                        {
+                            payload.Race.LeagueId = newId;
+                            undo.PayloadJson = JsonSerializer.Serialize(payload);
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Defektes Payload bleibt unverändert; nur die Zeilen-ID wandert mit.
+                    }
+                }
 
                 await _db.LeaguePenalties
                     .Where(x => x.LeagueId == oldId)
@@ -416,7 +456,7 @@ namespace Erdi_ERC.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteLeague(string id)
         {
-            var league = await _db.Leagues.FindAsync(id);
+            var league = await _db.Leagues.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (league is null) return NotFound();
 
             // Lösch-Schutz: Eine aktive Liga mit Daten wird per Cascade samt Fahrern, Rennen,
@@ -435,8 +475,40 @@ namespace Erdi_ERC.Controllers
                 }
             }
 
-            _db.Leagues.Remove(league);
-            await _db.SaveChangesAsync();
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                // Bewerbungen hängen per Restrict-FK an der Liga und sollen erhalten bleiben.
+                if (await _db.Applications.AnyAsync(a => a.TargetLeagueId == id))
+                {
+                    TempData["AdminMessage"] =
+                        $"„{league.Name}“ wurde NICHT gelöscht: Bewerbungen verweisen auf die Liga.";
+                    return RedirectToAction("Index", "Admin");
+                }
+
+                // Abhängige Zeilen ohne Cascade-FK explizit aufräumen, bevor die Liga fällt.
+                await _db.WaitlistEntries.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.SeasonAwardNominations.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.DotdVotes.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.RaceWeekendLegs.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.LeaguePenalties.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.DriverRoleHistories.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.CustomAchievements.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.RaceUndoEntries.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+                await _db.Teams.Where(x => x.LeagueId == id).ExecuteDeleteAsync();
+
+                _db.Leagues.Remove(league);
+                await _db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                try { await tx.RollbackAsync(); } catch { }
+                _db.ChangeTracker.Clear();
+                TempData["AdminMessage"] = $"„{league.Name}“ konnte nicht gelöscht werden: {ex.Message}";
+                return RedirectToAction("Index", "Admin");
+            }
+
             _staticCache.InvalidateLeagues();
             _staticCache.InvalidateOverallConstructors();
             _cache.Remove(StatsController.EwigeListeCacheKey);

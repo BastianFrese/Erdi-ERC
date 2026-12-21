@@ -585,6 +585,18 @@ namespace Erdi_ERC.Controllers
                 return RedirectToAction("Transfers");
             }
 
+            // Kapazität begrenzt nur Stammfahrer — Ersatzfahrer zählen nicht und sind frei.
+            if (!row.IsReserveDriver && target.Capacity.HasValue)
+            {
+                var mainCount = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id && !s.IsReserveDriver);
+                if (mainCount >= target.Capacity.Value)
+                {
+                    TempData["AdminMessage"] =
+                        $"'{target.Name}' ist voll (Capacity {target.Capacity.Value}) — '{name}' wurde nicht verschoben.";
+                    return RedirectToAction("Transfers");
+                }
+            }
+
             // Belegte Nummer = Kosmetik → verschieben, aber ohne Nummer.
             int? numberToUse = row.DriverNumber;
             if (numberToUse.HasValue && await _db.DriverStandings.AnyAsync(s =>
@@ -623,6 +635,7 @@ namespace Erdi_ERC.Controllers
             }
 
             var sourceHasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == source.Id);
+            var targetHasTeams = await _db.Teams.AnyAsync(t => t.LeagueId == target.Id);
             var nextPosition = await _db.DriverStandings.CountAsync(s => s.LeagueId == target.Id) + 1;
 
             _db.DriverStandings.Add(new DriverStanding
@@ -630,7 +643,7 @@ namespace Erdi_ERC.Controllers
                 LeagueId = target.Id,
                 Position = nextPosition,
                 Driver = name,
-                Team = sourceHasTeams ? string.Empty : (row.Team ?? string.Empty),
+                Team = (sourceHasTeams || targetHasTeams) ? string.Empty : (row.Team ?? string.Empty),
                 DriverNumber = numberToUse,
                 Points = 0,
                 Wins = 0,
