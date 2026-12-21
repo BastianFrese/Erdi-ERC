@@ -270,6 +270,7 @@ namespace Erdi_ERC.Controllers
             // Streichresultate: 0/negativ = keine Streichung (null).
             league.DropWorstResults = dropWorstResults.HasValue && dropWorstResults.Value > 0 ? Math.Min(dropWorstResults.Value, 99) : (int?)null;
             // Aktuelle Saison (leer = alle Rennen zählen).
+            var oldCurrentSeason = league.CurrentSeason;
             league.CurrentSeason = string.IsNullOrWhiteSpace(currentSeason) ? null : currentSeason.Trim();
             // Nächste Saison (leer = keine Vorausbewerbung). Steuert Finish-Source of Truth für Saison-Bewerbungen.
             league.NextSeason = string.IsNullOrWhiteSpace(nextSeason) ? null : nextSeason.Trim();
@@ -283,6 +284,16 @@ namespace Erdi_ERC.Controllers
             try
             {
                 await _db.SaveChangesAsync();
+
+                // Erstmals gesetzte Saison: bestehende Rennen ohne Saison-Tag übernehmen,
+                // sonst würde die Tabellen-Berechnung (Filter Season == CurrentSeason) sie
+                // still aus der Wertung werfen.
+                if (string.IsNullOrWhiteSpace(oldCurrentSeason) && !string.IsNullOrWhiteSpace(league.CurrentSeason))
+                {
+                    await _db.RaceResults
+                        .Where(r => r.LeagueId == id && r.Season == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(r => r.Season, league.CurrentSeason));
+                }
 
                 // Drop-Scores wirken auf die abgeleiteten Punkte → Tabelle neu berechnen.
                 await _statsService.RebuildLeagueStandingsAsync(id);

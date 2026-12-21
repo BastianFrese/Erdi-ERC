@@ -971,6 +971,10 @@ namespace Erdi_ERC.Controllers
             var league = await _db.Leagues.Include(l => l.Standings).FirstOrDefaultAsync(l => l.Id == leagueId);
             if (league is null) return NotFound();
 
+            // Altes Rennen ohne Saison-Tag erbt die aktuelle Saison der Liga; bestehende
+            // Saison-Werte bleiben unangetastet.
+            race.Season ??= string.IsNullOrWhiteSpace(league.CurrentSeason) ? null : league.CurrentSeason;
+
             if (await TryValidateGuestAssignmentsAsync(positions, guestAssignments, league))
             {
                 return RedirectToAction(nameof(EditRace), new { rowId });
