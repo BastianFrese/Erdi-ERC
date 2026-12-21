@@ -63,6 +63,44 @@ namespace Erdi_ERC.Helpers
             return null;
         }
 
+        /// <summary>
+        /// TeamId-Auflösung eines Fahrers in einem Rennen — gleiche Entscheidungsreihenfolge
+        /// wie <see cref="ResolveTeamForRaceDriver(RaceTeamLookup, RaceResult, string?)"/>:
+        /// Renn-Ersatz-Zuordnung → Gast-Hauptfahrer → eigene Zeile → ReserveForDriver-Fallback,
+        /// jeweils nur wenn eine TeamId auflösbar ist.
+        /// </summary>
+        public static int? ResolveTeamIdForRaceDriver(RaceTeamLookup lookup, RaceResult race, string? driverName)
+        {
+            if (string.IsNullOrWhiteSpace(driverName)) return null;
+            var normalizedDriver = driverName.Trim();
+
+            var raceMainDriver = RaceTeamLookup.ReserveMainDriver(race, normalizedDriver);
+            if (!string.IsNullOrWhiteSpace(raceMainDriver))
+            {
+                var mainTeamId = lookup.TeamIdOf(raceMainDriver);
+                if (mainTeamId is not null) return mainTeamId;
+            }
+
+            var guestMainDriver = RaceTeamLookup.GuestMainDriver(race, normalizedDriver);
+            if (!string.IsNullOrWhiteSpace(guestMainDriver))
+            {
+                var guestTeamId = lookup.TeamIdOf(guestMainDriver);
+                if (guestTeamId is not null) return guestTeamId;
+            }
+
+            var standing = lookup.FindDriver(normalizedDriver);
+            if (standing is null) return null;
+
+            if (standing.TeamId is not null) return standing.TeamId;
+
+            if (standing.IsReserveDriver && !string.IsNullOrWhiteSpace(standing.ReserveForDriver))
+            {
+                return lookup.TeamIdOf(standing.ReserveForDriver);
+            }
+
+            return null;
+        }
+
         public static decimal? ComputeTeamPointsForLeague(League league, string? teamName)
         {
             int[] legacyMap = { 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0 };
