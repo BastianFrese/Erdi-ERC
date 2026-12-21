@@ -35,17 +35,6 @@ namespace Erdi_ERC.Controllers
             _logger = logger;
         }
 
-        /// <summary>Einfache Schritt-für-Schritt-Anleitung für die Liga-Verwaltung.</summary>
-        [HttpGet]
-        public IActionResult Guide()
-        {
-            ViewData["Title"] = "Liga-Anleitung";
-            ViewData["Kicker"] = "Hilfe";
-            ViewData["HeroTitle"] = "Liga-Anleitung";
-            ViewData["HeroSubtitle"] = "In vier einfachen Schritten von der neuen Liga bis zum ersten Rennergebnis.";
-            return View("~/Views/Admin/Guide.cshtml");
-        }
-
         // ---- Dashboard / Main Übersicht ----
         [HttpGet]
         [Route("admin")]

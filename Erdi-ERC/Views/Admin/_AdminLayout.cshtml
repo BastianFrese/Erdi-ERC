@@ -313,11 +313,6 @@
 
             <span class="adm-topbar__spacer"></span>
 
-            <a class="adm-topbar__exit-btn" asp-controller="Admin" asp-action="Guide"
-               title="Hilfe: Liga-Anleitung" aria-label="Hilfe: Liga-Anleitung">
-                <i class="bi bi-question-circle"></i>
-            </a>
-
             <button type="button" id="ercThemeToggle" class="adm-topbar__exit-btn"
                     aria-label="Design umschalten (hell/dunkel)" aria-pressed="false"
                     title="Design umschalten" style="padding:.35rem .6rem;">
@@ -350,6 +345,8 @@
     </div>
 
 </div>
+
+<partial name="_AdminTutorial" />
 
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
 <script src="~/js/theme-toggle.min.js" asp-append-version="true" defer></script>

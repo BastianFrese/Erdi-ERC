@@ -115,9 +115,9 @@
         <a class="btn btn-outline-secondary btn-sm" asp-controller="AdminLeagueManagement" asp-action="EditLeague" asp-route-id="@Model.Id">
             ← Zurück zur Liga
         </a>
-        <a class="btn btn-outline-secondary btn-sm" asp-controller="Admin" asp-action="Guide">
-            <i class="bi bi-question-circle me-1"></i>Anleitung
-        </a>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-tutorial-open>
+            <i class="bi bi-question-circle me-1"></i>Tutorial
+        </button>
     </div>
 
     <details class="adm-help">

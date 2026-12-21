@@ -1,0 +1,172 @@
+@* Schwebender Hilfe-Button + Tutorial-Overlay (wird im Admin-Layout geladen). *@
+<button type="button" class="adm-tut-fab" id="admTutFab" aria-haspopup="dialog" aria-controls="admTutOverlay" aria-expanded="false" title="Hilfe: Tutorial öffnen">
+    <i class="bi bi-question-circle" aria-hidden="true"></i>
+    <span class="adm-tut-fab__label">Tutorial</span>
+</button>
+
+<div class="adm-tut-overlay" id="admTutOverlay" hidden>
+    <div class="adm-tut-dialog" role="dialog" aria-modal="true" aria-labelledby="admTutTitle">
+        <div class="adm-tut-dialog__bar" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="adm-tut-dialog__head">
+            <div class="adm-tut-dialog__kicker"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Tutorial</div>
+            <button type="button" class="adm-tut-dialog__close" id="admTutClose" aria-label="Tutorial schließen">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="adm-tut-dialog__body">
+            <div class="adm-tut-dialog__progress" id="admTutProgress" aria-hidden="true"></div>
+            <div class="adm-tut-dialog__step" id="admTutStepCount"></div>
+            <div class="adm-tut-dialog__icon" id="admTutIcon" aria-hidden="true"></div>
+            <h2 class="adm-tut-dialog__title" id="admTutTitle"></h2>
+            <p class="adm-tut-dialog__text" id="admTutText" aria-live="polite"></p>
+        </div>
+        <div class="adm-tut-dialog__foot">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="admTutPrev">← Zurück</button>
+            <span class="adm-tut-dialog__keys" aria-hidden="true">← → blättern · Esc schließen</span>
+            <button type="button" class="btn btn-sm btn-primary" id="admTutNext">Weiter →</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (() => {
+        const fab = document.getElementById('admTutFab');
+        const overlay = document.getElementById('admTutOverlay');
+        if (!fab || !overlay) return;
+
+        const tutorials = {
+            dashboard: {
+                title: 'Kontrollzentrum',
+                steps: [
+                    { icon: 'bi-flag-fill', title: 'Willkommen im Kontrollzentrum', text: 'Hier verwaltest du Ligen, Fahrer und Rennergebnisse. Klicke dich Schritt für Schritt durch — du kannst nichts kaputtmachen.' },
+                    { icon: 'bi-trophy-fill', title: '1 · Liga anlegen', text: 'Unter „Ligen“ auf „Neue Liga anlegen“ klicken und den Namen eintragen. Die ID wird automatisch gebaut.' },
+                    { icon: 'bi-people-fill', title: '2 · Fahrer eintragen', text: 'Liga öffnen und im Reiter „Fahrer“ oben den ersten Fahrer hinzufügen. Startnummer und Ersatz sind freiwillig.' },
+                    { icon: 'bi-person-plus', title: '3 · Teams bilden', text: 'In der Liga oben rechts auf „Teams verwalten“: Teamnamen ausdenken und zwei Fahrer auswählen.' },
+                    { icon: 'bi-clipboard-check', title: '4 · Rennen eintragen', text: 'Auf „Renn-Ergebnis eintragen“ klicken: Datum, Strecke, Platzierungen und das Auto je Team wählen — fertig.' },
+                    { icon: 'bi-check-circle-fill', title: 'Geschafft!', text: 'Das war das ganze Tutorial. Über den ?-Button unten rechts öffnest du es jederzeit wieder.' }
+                ]
+            },
+            league: {
+                title: 'Liga verwalten',
+                steps: [
+                    { icon: 'bi-people-fill', title: 'Fahrer eintragen', text: 'Im Reiter „Fahrer“ oben im Kasten „Neuen Fahrer hinzufügen“: Namen eintragen, optional Startnummer, dann „Fahrer speichern“.' },
+                    { icon: 'bi-pencil-square', title: 'Fahrer ändern', text: 'Auf eine Fahrerzeile klicken — „Bearbeiten“ klappt die Felder auf. Ersatzfahrer? Auf „Ja“ stellen, dann erscheint „Ersatz für“.' },
+                    { icon: 'bi-person-plus', title: 'Teams bilden', text: 'Oben rechts neben den Reitern auf „Teams verwalten“ klicken. Jedes Team besteht aus genau zwei Fahrern.' },
+                    { icon: 'bi-flag-fill', title: 'Rennen eintragen', text: 'Reiter „Rennen“ öffnen und auf „Renn-Ergebnis eintragen“ klicken. Ein bereits eingetragenes Rennen änderst du dort mit „Bearbeiten“.' },
+                    { icon: 'bi-sliders', title: 'Einstellungen', text: 'Im Reiter „Einstellungen“ stehen Name, Saison und seltene Aktionen wie „Neue Saison starten“ oder „Liga abschließen“.' }
+                ]
+            },
+            teams: {
+                title: 'Teams bilden',
+                steps: [
+                    { icon: 'bi-person-vcard-fill', title: 'Teamnamen', text: 'Oben im Kasten einen Namen für das Team ausdenken, z. B. „Boxenluder“.' },
+                    { icon: 'bi-people-fill', title: 'Zwei Fahrer wählen', text: 'Fahrer 1 und Fahrer 2 auswählen. Angeboten werden nur Fahrer, die noch in keinem Team sind.' },
+                    { icon: 'bi-check-circle-fill', title: 'Team anlegen', text: 'Auf „Team anlegen“ klicken. Umbenennen oder löschen kannst du das Team später über „Bearbeiten / Löschen“.' },
+                    { icon: 'bi-car-front-fill', title: 'Und das Auto?', text: 'Das Auto wird nicht hier gewählt, sondern bei jedem Rennen neu — beide Fahrer eines Teams fahren im selben Auto.' }
+                ]
+            },
+            race: {
+                title: 'Rennen eintragen',
+                steps: [
+                    { icon: 'bi-flag-fill', title: '1 · Rennen', text: 'Datum und Strecke eintragen. Rennen vorzeitig beendet? Dann den Punkt „Rennen wurde vorzeitig beendet?“ aufklappen.' },
+                    { icon: 'bi-clipboard-data', title: '2 · Ergebnis', text: 'Platz 1 ist der Sieger. Trage nur Fahrer ein, die ins Ziel gekommen sind. Quali, Zeit und Strafe sind freiwillig.' },
+                    { icon: 'bi-shield-fill-exclamation', title: 'Nicht ins Ziel', text: 'Wer ausgefallen ist, kommt nicht in die Platzierungen, sondern wird unten bei „Nicht ins Ziel“ angekreuzt.' },
+                    { icon: 'bi-car-front-fill', title: '3 · Auto je Team', text: 'Für jedes Team das Auto wählen, mit dem es in diesem Rennen gefahren ist.' },
+                    { icon: 'bi-clipboard-check', title: '4 · Prüfen & Speichern', text: 'Vorschau kontrollieren und auf „Ergebnis speichern“ klicken. Hinweise erscheinen oben im Formular.' }
+                ]
+            }
+        };
+
+        const pickTutorial = () => {
+            const p = location.pathname.toLowerCase();
+            if (p.includes('/adminleague/enterrace') || p.includes('/adminleague/editrace')) return 'race';
+            if (p.includes('/adminleague/teams')) return 'teams';
+            if (p.includes('/adminleaguemanagement/editleague')) return 'league';
+            return 'dashboard';
+        };
+
+        let steps = [];
+        let index = 0;
+        let lastFocus = null;
+
+        const progressEl = document.getElementById('admTutProgress');
+        const stepCountEl = document.getElementById('admTutStepCount');
+        const iconEl = document.getElementById('admTutIcon');
+        const titleEl = document.getElementById('admTutTitle');
+        const textEl = document.getElementById('admTutText');
+        const prevBtn = document.getElementById('admTutPrev');
+        const nextBtn = document.getElementById('admTutNext');
+
+        const render = () => {
+            const step = steps[index];
+            if (!step) return;
+            progressEl.replaceChildren();
+            steps.forEach((_, i) => {
+                const seg = document.createElement('span');
+                seg.className = 'adm-tut-seg' + (i < index ? ' is-done' : i === index ? ' is-current' : '');
+                progressEl.appendChild(seg);
+            });
+            stepCountEl.textContent = 'Schritt ' + (index + 1) + ' von ' + steps.length;
+            iconEl.innerHTML = '';
+            const ic = document.createElement('i');
+            ic.className = 'bi ' + step.icon;
+            ic.setAttribute('aria-hidden', 'true');
+            iconEl.appendChild(ic);
+            titleEl.textContent = step.title;
+            textEl.textContent = step.text;
+            prevBtn.disabled = index === 0;
+            nextBtn.textContent = index === steps.length - 1 ? 'Fertig ✓' : 'Weiter →';
+        };
+
+        const open = () => {
+            const t = tutorials[pickTutorial()] || tutorials.dashboard;
+            steps = t.steps;
+            index = 0;
+            lastFocus = document.activeElement;
+            overlay.hidden = false;
+            fab.setAttribute('aria-expanded', 'true');
+            document.body.classList.add('adm-tut-open');
+            render();
+            nextBtn.focus();
+        };
+
+        const close = () => {
+            overlay.hidden = true;
+            fab.setAttribute('aria-expanded', 'false');
+            document.body.classList.remove('adm-tut-open');
+            if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+        };
+
+        const go = (delta) => {
+            const next = index + delta;
+            if (next < 0 || next >= steps.length) return;
+            index = next;
+            render();
+            nextBtn.focus();
+        };
+
+        fab.addEventListener('click', open);
+        document.querySelectorAll('[data-tutorial-open]').forEach(el => el.addEventListener('click', open));
+        document.getElementById('admTutClose').addEventListener('click', close);
+        prevBtn.addEventListener('click', () => go(-1));
+        nextBtn.addEventListener('click', () => { if (index === steps.length - 1) close(); else go(1); });
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        document.addEventListener('keydown', (e) => {
+            if (overlay.hidden) return;
+            if (e.key === 'Escape') { e.preventDefault(); close(); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+            else if (e.key === 'Tab') {
+                // Fokus im Dialog halten
+                const focusables = Array.from(overlay.querySelectorAll('button:not([disabled])'));
+                if (focusables.length === 0) return;
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        });
+    })();
+</script>

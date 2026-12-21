@@ -1347,3 +1347,65 @@ details.adm-panel > summary::-webkit-details-marker { display: none; }
 .adm-help[open] > summary { margin-bottom: .35rem; }
 .adm-help ol, .adm-help ul { margin: .25rem 0 .4rem 1.15rem; padding: 0; line-height: 1.55; }
 .adm-help p { margin: .25rem 0; }
+
+/* Admin: schwebender Tutorial-Button + Game-Overlay */
+.adm-tut-fab {
+    position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 1080;
+    display: inline-flex; align-items: center; gap: .45rem;
+    min-height: 48px; min-width: 48px; padding: .6rem .85rem;
+    border: 1px solid var(--rule-strong); border-radius: 3px;
+    background: var(--flag); color: #fff; font-weight: 600; font-size: .9rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+    cursor: pointer; transition: transform var(--t-fast), padding var(--t-fast);
+}
+.adm-tut-fab .bi { font-size: 1.15rem; }
+.adm-tut-fab__label { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width var(--t-base), opacity var(--t-fast); }
+.adm-tut-fab:hover .adm-tut-fab__label,
+.adm-tut-fab:focus-visible .adm-tut-fab__label { max-width: 6rem; opacity: 1; }
+.adm-tut-fab:hover, .adm-tut-fab:focus-visible { transform: translateY(-2px); }
+.adm-tut-fab::after {
+    content: ""; position: absolute; inset: 0; border-radius: 3px;
+    border: 1px solid var(--flag); animation: adm-tut-pulse 2.4s ease-out infinite; pointer-events: none;
+}
+@keyframes adm-tut-pulse {
+    0% { transform: scale(1); opacity: .7; }
+    70%, 100% { transform: scale(1.35); opacity: 0; }
+}
+body.adm-tut-open { overflow: hidden; }
+.adm-tut-overlay {
+    position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center;
+    padding: 1rem; background: rgba(0, 0, 0, .72);
+}
+.adm-tut-overlay[hidden] { display: none; }
+.adm-tut-dialog {
+    position: relative; width: min(94vw, 600px); max-height: 90vh; overflow: auto;
+    background: var(--tarmac); color: var(--ink);
+    border: 1px solid var(--rule-strong); border-radius: 3px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+}
+.adm-tut-dialog__bar { display: flex; gap: .45rem; padding: .75rem 1rem 0; }
+.adm-tut-dialog__bar span { width: 14px; height: 14px; border-radius: 50%; background: var(--rule-strong); }
+.adm-tut-dialog__bar span:nth-child(-n+2) { background: var(--flag); }
+.adm-tut-dialog__head { display: flex; justify-content: space-between; align-items: center; padding: .75rem 1.25rem 0; }
+.adm-tut-dialog__kicker { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+.adm-tut-dialog__close { background: transparent; border: 1px solid var(--rule); color: var(--ink-2); border-radius: 3px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.adm-tut-dialog__close:hover, .adm-tut-dialog__close:focus-visible { color: var(--ink); border-color: var(--rule-strong); }
+.adm-tut-dialog__body { padding: .75rem 1.25rem 1rem; }
+.adm-tut-dialog__progress { display: flex; gap: .3rem; margin-bottom: .9rem; }
+.adm-tut-seg { flex: 1; height: 4px; background: var(--rule); border-radius: 1px; }
+.adm-tut-seg.is-done { background: var(--best); }
+.adm-tut-seg.is-current { background: var(--slow); }
+.adm-tut-dialog__step { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); margin-bottom: .5rem; }
+.adm-tut-dialog__icon { font-size: 2rem; color: var(--sig-amber); margin-bottom: .4rem; }
+.adm-tut-dialog__title { font-size: 1.35rem; margin: 0 0 .5rem; }
+.adm-tut-dialog__text { margin: 0; line-height: 1.6; color: var(--ink-2); }
+.adm-tut-dialog__foot { display: flex; align-items: center; gap: .6rem; padding: .8rem 1.25rem; border-top: 1px solid var(--rule); }
+.adm-tut-dialog__keys { flex: 1; text-align: center; font-size: .74rem; color: var(--ink-3); }
+@media (max-width: 520px) {
+    .adm-tut-dialog__keys { display: none; }
+    .adm-tut-dialog__foot { justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .adm-tut-fab::after { animation: none; display: none; }
+    .adm-tut-fab, .adm-tut-fab__label { transition: none; }
+}
