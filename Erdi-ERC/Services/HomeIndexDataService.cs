@@ -101,19 +101,20 @@ namespace Erdi_ERC.Services
                 .Select(l => l.Id)
                 .ToListAsync(ct);
 
-            var leagueCount = await _db.Leagues.CountAsync(ct);
+            var leagueCount = currentLeagueIds.Count;
             var driverCount = await _db.DriverStandings
                 .Where(s => currentLeagueIds.Contains(s.LeagueId) && !string.IsNullOrWhiteSpace(s.Driver))
                 .CountAsync(ct);
-            var raceCount = await _db.RaceResults.CountAsync(ct);
+            var raceCount = await _db.RaceResults.CountAsync(r => currentLeagueIds.Contains(r.LeagueId), ct);
             // RaceWeekendLeg.Date ist Wanduhrzeit (aus dem Admin-Kalender) → in Lokalzeit
             // vergleichen. Vorher stand hier UtcNow, während weiter unten dieselbe Spalte
             // gegen DateTime.Today geprüft wurde: Zähler und Liste konnten um einen Tag
             // auseinanderlaufen (siehe Docs/Features/Zeitzonen-Konvention.md).
-            var upcomingCount = await _db.RaceWeekendLegs.CountAsync(l => l.Date >= DateTime.Today, ct);
+            var upcomingCount = await _db.RaceWeekendLegs
+                .CountAsync(l => l.Date >= DateTime.Today && currentLeagueIds.Contains(l.LeagueId), ct);
 
             var nextUpcomingEvent = await _db.RaceWeekendLegs
-                .Where(l => l.Date >= DateTime.Now)
+                .Where(l => l.Date >= DateTime.Now && currentLeagueIds.Contains(l.LeagueId))
                 .OrderBy(l => l.Date)
                 .Select(l => new HomeNextEvent(
                     l.Weekend!.Track,
@@ -156,6 +157,7 @@ namespace Erdi_ERC.Services
                 .ToListAsync(ct);
 
             var leaguePreviewBase = await _db.Leagues
+                .Where(l => !l.IsArchived)
                 .OrderBy(l => l.Name)
                 .Select(l => new
                 {
@@ -168,7 +170,7 @@ namespace Erdi_ERC.Services
 
             var nextLegsByLeague = await _db.RaceWeekendLegs
                 .Include(l => l.Weekend)
-                .Where(l => l.Date >= DateTime.Today)
+                .Where(l => l.Date >= DateTime.Today && currentLeagueIds.Contains(l.LeagueId))
                 .OrderBy(l => l.Date)
                 .ToListAsync(ct);
 
@@ -236,6 +238,7 @@ namespace Erdi_ERC.Services
         {
             var leagues = await _db.Leagues
                 .AsNoTracking()
+                .Where(l => !l.IsArchived)
                 .OrderBy(l => l.Name)
                 .Select(l => new { l.Id, l.Name })
                 .ToListAsync(ct);

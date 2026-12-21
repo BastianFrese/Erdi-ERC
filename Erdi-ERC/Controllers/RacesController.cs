@@ -28,6 +28,7 @@ namespace Erdi_ERC.Controllers
         {
             var leagues = await _db.Leagues
                 .AsSplitQuery()
+                .Where(l => !l.IsArchived)
                 .Include(l => l.Standings)
                 .Include(l => l.Races).ThenInclude(r => r.Finishes)
                 .Include(l => l.Races).ThenInclude(r => r.ReserveAssignments)
@@ -45,8 +46,10 @@ namespace Erdi_ERC.Controllers
 
             // Geplante Renngesamtzahl pro Liga aus dem Rennkalender, damit der
             // "Round X of N"-Header den echten Saisonumfang zeigt statt X von X.
+            var activeLeagueIds = leagues.Select(l => l.Id).ToList();
             var calendarRaceCounts = await _db.RaceWeekendLegs
                 .AsNoTracking()
+                .Where(l => activeLeagueIds.Contains(l.LeagueId))
                 .GroupBy(l => l.LeagueId)
                 .Select(g => new { g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Key, x => x.Count, StringComparer.OrdinalIgnoreCase);
@@ -279,8 +282,9 @@ namespace Erdi_ERC.Controllers
                 .OrderBy(l => l.Name)
                 .ToListAsync();
 
+            var activeLeagueIds = leagues.Select(l => l.Id).ToList();
             var weekends = await _db.RaceWeekends
-                .Include(w => w.Legs)
+                .Include(w => w.Legs.Where(l => activeLeagueIds.Contains(l.LeagueId)))
                 .OrderBy(w => w.Order)
                 .ToListAsync();
 
